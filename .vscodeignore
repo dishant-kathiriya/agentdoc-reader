@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.vscode/
+.vscode-test/
+node_modules/
+src/
+webview/
+tests/
+docs/
+tsconfig.json
+tsconfig.webview.json
+vite.config.ts
+vitest.config.ts
+*.map
+*.vsix

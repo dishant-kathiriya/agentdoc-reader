@@ -1,0 +1,128 @@
+{
+  "name": "agentdoc-reader",
+  "displayName": "AgentDoc Reader",
+  "description": "Dedicated, local-first, secure reader for Markdown documentation and AI agentic instruction files.",
+  "version": "0.1.0",
+  "publisher": "dishant-kathiriya",
+  "license": "MIT",
+  "icon": "resources/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:aiDocViewer.launcher",
+    "onCommand:aiDocViewer.openReader",
+    "onCommand:aiDocViewer.openSettings"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiDocViewer",
+          "title": "AgentDoc Reader",
+          "icon": "$(book)"
+        }
+      ]
+    },
+    "views": {
+      "aiDocViewer": [
+        {
+          "type": "webview",
+          "id": "aiDocViewer.launcher",
+          "name": "AgentDoc Reader"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aiDocViewer.openReader",
+        "title": "AgentDoc Reader: Open Documentation Reader"
+      },
+      {
+        "command": "aiDocViewer.refresh",
+        "title": "AgentDoc Reader: Refresh Workspace Documents"
+      },
+      {
+        "command": "aiDocViewer.openSettings",
+        "title": "AgentDoc Reader: Open Settings"
+      }
+    ],
+    "configuration": {
+      "title": "AgentDoc Reader",
+      "properties": {
+        "aiDocViewer.theme": {
+          "type": "string",
+          "default": "graphite-dark",
+          "enum": [
+            "graphite-dark",
+            "paper-light",
+            "emerald-dark",
+            "sage-light",
+            "midnight",
+            "lavender-light",
+            "warm-reading",
+            "pure-white"
+          ],
+          "description": "Extension-scoped reading theme (never modifies the host editor theme)."
+        },
+        "aiDocViewer.confirmExternalLinks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Prompt for confirmation before opening external URLs in a browser."
+        },
+        "aiDocViewer.excludePatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional folder or path patterns to exclude from document discovery."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build:host": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --sourcemap --outfile=dist/extension.js",
+    "build:webview": "vite build",
+    "build": "npm run build:host && npm run build:webview",
+    "typecheck:host": "tsc -p tsconfig.json --noEmit",
+    "typecheck:webview": "tsc -p tsconfig.webview.json --noEmit",
+    "typecheck": "npm run typecheck:host && npm run typecheck:webview",
+    "test:unit": "vitest run",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "js-yaml": "^5.5.0",
+    "markdown-it": "^15.0.3",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^12.3.0",
+    "prismjs": "^1.30.0",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/dompurify": "^3.0.5",
+    "@types/js-yaml": "^4.0.9",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^20.17.0",
+    "@types/prismjs": "^1.26.6",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@types/sanitize-html": "^2.16.2",
+    "@types/vscode": "^1.85.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
