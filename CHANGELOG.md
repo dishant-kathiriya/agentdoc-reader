@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [0.2.1] - 2026-11-30
 
 ### Phase 4: UI/UX Refinement
 - **Interactive Panel Resizers & Layout Bounds**: Added draggable horizontal splitter handles (`panel-resizer`) between panels with pointer capture, double-click reset to defaults, keyboard arrow resizing, and strict boundary clamping (sidebar: 200px–450px, info panel: 220px–450px, center reading pane: min 380px guaranteed).
