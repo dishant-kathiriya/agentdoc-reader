@@ -1,6 +1,6 @@
 {
   "name": "agentdoc-reader",
-  "displayName": "AgentStack",
+  "displayName": "AgentStack Reader",
   "description": "Explore, read, and organize AI agent instructions and developer documentation directly in your editor.",
   "version": "0.2.0",
   "publisher": "dishant-kathiriya",
