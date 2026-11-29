@@ -9,6 +9,7 @@ import type { RenderedMarkdown } from '../core/markdown/renderer';
 import type { DiscoveredFile } from '../discovery/scanner';
 import type { WorkspaceDiscoveryService } from '../discovery/WorkspaceDiscoveryService';
 import {
+  DEFAULT_EXTENSION_SETTINGS,
   ExtensionSettingsSchema,
   parseWebviewMessage,
   type DiscoveredFileDto,
@@ -16,25 +17,14 @@ import {
   type HostToWebviewMessage,
 } from '../shared/ipc';
 import { createNonce } from '../utils/nonce';
+import { buildWebviewCsp } from './csp';
 
 const SETTINGS_STATE_KEY = 'aiDocViewer.settings';
 const FAVORITES_STATE_KEY = 'aiDocViewer.favorites';
 const RECENTS_STATE_KEY = 'aiDocViewer.recents';
 const MAX_RECENTS = 20;
 
-const DEFAULT_SETTINGS: ExtensionSettings = {
-  theme: 'graphite-dark',
-  confirmExternalLinks: true,
-  autoOpenReadme: true,
-  fontSizePx: 15,
-  readingWidthCh: 78,
-  lineHeight: 1.7,
-  density: 'comfortable',
-  showToc: true,
-  enableMermaid: true,
-  enableSecretScan: true,
-  enableSuspiciousInstructionScan: true,
-};
+export const DEFAULT_SETTINGS: ExtensionSettings = DEFAULT_EXTENSION_SETTINGS;
 
 export class ReaderPanelProvider implements vscode.Disposable {
   public static readonly viewType = 'aiDocViewer.reader';
@@ -75,9 +65,12 @@ export class ReaderPanelProvider implements vscode.Disposable {
     }));
   }
 
-  openOrFocus(): void {
+  openOrFocus(initialDocumentUri?: string): void {
     if (this.panel) {
       this.panel.reveal(vscode.ViewColumn.Active);
+      if (initialDocumentUri) {
+        void this.openDocument(initialDocumentUri);
+      }
       return;
     }
 
@@ -110,7 +103,7 @@ export class ReaderPanelProvider implements vscode.Disposable {
 
     panel.webview.onDidReceiveMessage(
       (raw: unknown) => {
-        void this.handleMessage(raw);
+        void this.handleMessage(raw, initialDocumentUri);
       },
       null,
       this.disposables
@@ -150,7 +143,7 @@ export class ReaderPanelProvider implements vscode.Disposable {
     });
   }
 
-  private async handleMessage(raw: unknown): Promise<void> {
+  private async handleMessage(raw: unknown, initialDocumentUri?: string): Promise<void> {
     const msg = parseWebviewMessage(raw);
     if (!msg) {
       return;
@@ -174,6 +167,9 @@ export class ReaderPanelProvider implements vscode.Disposable {
           favorites: this.getFavorites(),
           recentUris: this.getRecents(),
         });
+        if (initialDocumentUri) {
+          void this.openDocument(initialDocumentUri);
+        }
         break;
       }
       case 'state:updateSettings': {
@@ -331,12 +327,14 @@ export class ReaderPanelProvider implements vscode.Disposable {
       vscode.Uri.joinPath(webviewDistUri, 'assets', 'index.css')
     );
 
+    const csp = buildWebviewCsp(webview.cspSource, nonce);
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource}; connect-src 'none'; frame-src 'none'; object-src 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <title>AgentDoc Reader</title>
   <link rel="stylesheet" href="${styleUri.toString()}" />
 </head>

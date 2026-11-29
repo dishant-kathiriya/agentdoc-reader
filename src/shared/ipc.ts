@@ -33,8 +33,28 @@ export const ExtensionSettingsSchema = z.object({
   enableMermaid: z.boolean().default(true),
   enableSecretScan: z.boolean().default(true),
   enableSuspiciousInstructionScan: z.boolean().default(true),
+  showCodeLineNumbers: z.boolean().default(false),
+  sidebarWidthPx: z.number().int().min(200).max(450).default(260),
+  infoPanelWidthPx: z.number().int().min(220).max(450).default(270),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
+
+export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
+  theme: 'graphite-dark',
+  confirmExternalLinks: true,
+  autoOpenReadme: true,
+  fontSizePx: 15,
+  readingWidthCh: 78,
+  lineHeight: 1.7,
+  density: 'comfortable',
+  showToc: true,
+  enableMermaid: true,
+  enableSecretScan: true,
+  enableSuspiciousInstructionScan: true,
+  showCodeLineNumbers: false,
+  sidebarWidthPx: 260,
+  infoPanelWidthPx: 270,
+};
 
 export const WebviewToHostMessageSchema = z.discriminatedUnion('type', [
   z.object({

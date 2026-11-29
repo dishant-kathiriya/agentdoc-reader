@@ -50,6 +50,10 @@ export function sanitizeMarkdownHtml(dirtyHtml: string): string {
       li: ['class', 'id'],
       section: ['class'],
       input: ['type', 'checked', 'disabled', 'class'],
+      blockquote: ['class'],
+      p: ['class'],
+      details: ['open', 'class'],
+      summary: ['class'],
     },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowedSchemesByTag: {

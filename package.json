@@ -1,8 +1,8 @@
 {
   "name": "agentdoc-reader",
-  "displayName": "AgentDoc Reader",
-  "description": "Dedicated, local-first, secure reader for Markdown documentation and AI agentic instruction files.",
-  "version": "0.1.0",
+  "displayName": "AgentStack",
+  "description": "Explore, read, and organize AI agent instructions and developer documentation directly in your editor.",
+  "version": "0.2.0",
   "publisher": "dishant-kathiriya",
   "license": "MIT",
   "repository": {
@@ -19,45 +19,56 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onView:aiDocViewer.launcher",
     "onCommand:aiDocViewer.openReader",
+    "onCommand:aiDocViewer.openCurrentInReader",
     "onCommand:aiDocViewer.openSettings"
   ],
   "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "aiDocViewer",
-          "title": "AgentDoc Reader",
-          "icon": "$(book)"
-        }
-      ]
-    },
-    "views": {
-      "aiDocViewer": [
-        {
-          "type": "webview",
-          "id": "aiDocViewer.launcher",
-          "name": "AgentDoc Reader"
-        }
-      ]
-    },
     "commands": [
       {
         "command": "aiDocViewer.openReader",
-        "title": "AgentDoc Reader: Open Documentation Reader"
+        "title": "AgentStack: Open Documentation Reader",
+        "icon": "$(book)"
+      },
+      {
+        "command": "aiDocViewer.openCurrentInReader",
+        "title": "Open with AgentStack",
+        "icon": "$(book)"
       },
       {
         "command": "aiDocViewer.refresh",
-        "title": "AgentDoc Reader: Refresh Workspace Documents"
+        "title": "AgentStack: Refresh Workspace Documents"
       },
       {
         "command": "aiDocViewer.openSettings",
-        "title": "AgentDoc Reader: Open Settings"
+        "title": "AgentStack: Open Settings"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "aiDocViewer.openCurrentInReader",
+          "group": "1_modification@50",
+          "when": "resourceLangId == markdown || resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdc || resourceFilename == .cursorrules || resourceFilename == .windsurfrules || resourceFilename == .clinerules"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "aiDocViewer.openCurrentInReader",
+          "group": "navigation",
+          "when": "resourceLangId == markdown || resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdc || resourceFilename == .cursorrules || resourceFilename == .windsurfrules || resourceFilename == .clinerules"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "aiDocViewer.openReader",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d"
       }
     ],
     "configuration": {
-      "title": "AgentDoc Reader",
+      "title": "AgentStack",
       "properties": {
         "aiDocViewer.theme": {
           "type": "string",
@@ -78,6 +89,16 @@
           "type": "boolean",
           "default": true,
           "description": "Prompt for confirmation before opening external URLs in a browser."
+        },
+        "aiDocViewer.showStatusBarItem": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the AgentDoc status bar item at the bottom of the window."
+        },
+        "aiDocViewer.enableOpenNotification": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a non-intrusive prompt offering to open supported Markdown & instruction files in AgentDoc Reader."
         },
         "aiDocViewer.excludePatterns": {
           "type": "array",

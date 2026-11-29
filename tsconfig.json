@@ -15,5 +15,13 @@
     "noImplicitOverride": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "dist", "webview"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "webview",
+    "tests/unit/mermaidRenderer.test.ts",
+    "tests/unit/themes.test.ts",
+    "tests/unit/qaPhase1Phase2.test.ts",
+    "tests/unit/qaPhase3.test.ts"
+  ]
 }

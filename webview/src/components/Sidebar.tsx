@@ -10,10 +10,25 @@ interface SidebarProps {
   favorites: string[];
   recentUris: string[];
   activeUri?: string;
+  widthPx: number;
   onSelectFile: (uri: string) => void;
   onToggleFavorite: (uri: string) => void;
   onOpenSettings: () => void;
   isOpen: boolean;
+}
+
+function getFileIcon(category: DocumentCategory, fileName: string): string {
+  const lower = fileName.toLowerCase();
+  if (lower.startsWith('agents') || lower === 'claude.md' || lower === 'gemini.md') {
+    return '🤖';
+  }
+  if (lower.includes('cursor') || lower.includes('copilot') || lower.includes('windsurf') || lower.includes('cline')) {
+    return '⚡';
+  }
+  if (category === 'project-doc') {
+    return '📘';
+  }
+  return '📄';
 }
 
 export function Sidebar({
@@ -22,6 +37,7 @@ export function Sidebar({
   favorites,
   recentUris,
   activeUri,
+  widthPx,
   onSelectFile,
   onToggleFavorite,
   onOpenSettings,
@@ -29,6 +45,11 @@ export function Sidebar({
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<FilterTab>('all');
+
+  // Collapsible section states
+  const [isFavoritesOpen, setIsFavoritesOpen] = useState(true);
+  const [isRecentOpen, setIsRecentOpen] = useState(true);
+  const [isAllOpen, setIsAllOpen] = useState(true);
 
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
@@ -59,91 +80,200 @@ export function Sidebar({
     );
   }, [files, tab, query, recentUris, favoriteSet]);
 
+  const favoriteFiles = useMemo(() => files.filter((f) => favoriteSet.has(f.uri)), [files, favoriteSet]);
+  const recentFiles = useMemo(() => {
+    const byUri = new Map(files.map((f) => [f.uri, f]));
+    return recentUris
+      .map((uri) => byUri.get(uri))
+      .filter((f): f is DiscoveredFileDto => Boolean(f))
+      .slice(0, 8);
+  }, [files, recentUris]);
+
   if (!isOpen) {
     return null;
   }
 
+  const renderFileItem = (file: DiscoveredFileDto) => {
+    const isActive = activeUri === file.uri;
+    const isFav = favoriteSet.has(file.uri);
+    const icon = getFileIcon(file.category, file.fileName);
+
+    return (
+      <li key={file.uri}>
+        <div
+          className={`sidebar-file-item ${isActive ? 'is-active' : ''}`}
+          onClick={() => onSelectFile(file.uri)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectFile(file.uri);
+            }
+          }}
+        >
+          <div className="sidebar-file-row">
+            <span className="sidebar-file-icon" aria-hidden="true">{icon}</span>
+            <span className="sidebar-file-name" title={file.fileName}>
+              {file.fileName}
+            </span>
+            <button
+              type="button"
+              className={`fav-btn ${isFav ? 'is-fav' : ''}`}
+              title={t('sidebar.favoriteToggle')}
+              aria-label={t('sidebar.favoriteToggle')}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite(file.uri);
+              }}
+            >
+              ★
+            </button>
+          </div>
+          <div className="sidebar-file-sub">
+            <span className="sidebar-file-path" title={file.relativePath}>
+              {file.relativePath}
+            </span>
+            <span className={`format-pill category-${file.category}`}>{file.formatLabel}</span>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
   return (
-    <aside className="reader-sidebar" aria-label="Document navigation">
+    <aside
+      className="reader-sidebar"
+      aria-label="Document navigation"
+      style={{ width: `${widthPx}px` }}
+    >
       <div className="sidebar-header">
         <span className="sidebar-project-name" title={workspaceNames.join(', ')}>
           {workspaceNames[0] ?? t('app.noWorkspace')}
         </span>
-        <span className="sidebar-count">{files.length}</span>
+        <span className="sidebar-count">{filtered.length} docs</span>
       </div>
 
       <div className="sidebar-search">
-        <input
-          type="search"
-          className="sidebar-search-input"
-          placeholder={t('sidebar.searchPlaceholder')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={t('sidebar.searchPlaceholder')}
-        />
+        <div className="sidebar-search-box">
+          <input
+            type="search"
+            className="sidebar-search-input"
+            placeholder={t('sidebar.searchPlaceholder')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button
+              type="button"
+              className="sidebar-search-clear"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
 
-      <nav className="sidebar-tabs" aria-label="Document categories">
-        {(
-          [
-            ['all', t('sidebar.allDocuments')],
-            ['agent-instruction', t('sidebar.agentInstructions')],
-            ['project-doc', t('sidebar.projectDocs')],
-            ['markdown', t('sidebar.markdownFiles')],
-            ['recent', t('sidebar.recent')],
-            ['favorites', t('sidebar.favorites')],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`sidebar-tab ${tab === id ? 'is-active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      <div className="sidebar-tabs" role="tablist" aria-label="Filter documents">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'all'}
+          className={`sidebar-tab ${tab === 'all' ? 'is-active' : ''}`}
+          onClick={() => setTab('all')}
+        >
+          {t('sidebar.allDocuments')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'agent-instruction'}
+          className={`sidebar-tab ${tab === 'agent-instruction' ? 'is-active' : ''}`}
+          onClick={() => setTab('agent-instruction')}
+        >
+          {t('sidebar.agentInstructions')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'markdown'}
+          className={`sidebar-tab ${tab === 'markdown' ? 'is-active' : ''}`}
+          onClick={() => setTab('markdown')}
+        >
+          {t('sidebar.markdownFiles')}
+        </button>
+      </div>
 
-      <ul className="sidebar-file-list" role="list">
-        {filtered.map((file) => {
-          const isActive = file.uri === activeUri;
-          const isFav = favoriteSet.has(file.uri);
-          return (
-            <li key={file.uri} className="sidebar-file-li">
-              <button
-                type="button"
-                className={`sidebar-file-item ${isActive ? 'is-active' : ''}`}
-                aria-current={isActive ? 'location' : undefined}
-                onClick={() => onSelectFile(file.uri)}
-              >
-                <div className="sidebar-file-row">
-                  <span className="sidebar-file-name">{file.fileName}</span>
-                  <span className={`format-pill category-${file.category}`}>
-                    {file.formatLabel}
-                  </span>
-                </div>
-                {file.relativePath !== file.fileName && (
-                  <div className="sidebar-file-path">{file.relativePath}</div>
+      <div className="sidebar-list-container">
+        {/* If filtering or searching, show flat list */}
+        {query || tab !== 'all' ? (
+          <ul className="sidebar-file-list">
+            {filtered.length === 0 ? (
+              <li className="sidebar-empty-state">No matching documents.</li>
+            ) : (
+              filtered.map((file) => renderFileItem(file))
+            )}
+          </ul>
+        ) : (
+          /* Default structured view with collapsible sections */
+          <div className="sidebar-sections">
+            {favoriteFiles.length > 0 && (
+              <section className="sidebar-section">
+                <header
+                  className="sidebar-section-header"
+                  onClick={() => setIsFavoritesOpen((v) => !v)}
+                >
+                  <span className="section-arrow">{isFavoritesOpen ? '▼' : '▶'}</span>
+                  <span className="section-title">Favorites ({favoriteFiles.length})</span>
+                </header>
+                {isFavoritesOpen && (
+                  <ul className="sidebar-file-list">
+                    {favoriteFiles.map((file) => renderFileItem(file))}
+                  </ul>
                 )}
-              </button>
-              <button
-                type="button"
-                className={`fav-btn ${isFav ? 'is-fav' : ''}`}
-                aria-label={t('sidebar.favoriteToggle')}
-                aria-pressed={isFav}
-                onClick={() => onToggleFavorite(file.uri)}
+              </section>
+            )}
+
+            {recentFiles.length > 0 && (
+              <section className="sidebar-section">
+                <header
+                  className="sidebar-section-header"
+                  onClick={() => setIsRecentOpen((v) => !v)}
+                >
+                  <span className="section-arrow">{isRecentOpen ? '▼' : '▶'}</span>
+                  <span className="section-title">Recent ({recentFiles.length})</span>
+                </header>
+                {isRecentOpen && (
+                  <ul className="sidebar-file-list">
+                    {recentFiles.map((file) => renderFileItem(file))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            <section className="sidebar-section">
+              <header
+                className="sidebar-section-header"
+                onClick={() => setIsAllOpen((v) => !v)}
               >
-                {isFav ? '★' : '☆'}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                <span className="section-arrow">{isAllOpen ? '▼' : '▶'}</span>
+                <span className="section-title">Workspace Documents ({files.length})</span>
+              </header>
+              {isAllOpen && (
+                <ul className="sidebar-file-list">
+                  {files.map((file) => renderFileItem(file))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
 
       <div className="sidebar-footer">
         <button type="button" className="sidebar-settings-btn" onClick={onOpenSettings}>
-          {t('settings.title')}
+          ⚙️ {t('settings.title')}
         </button>
       </div>
     </aside>

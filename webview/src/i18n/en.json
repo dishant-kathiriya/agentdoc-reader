@@ -59,5 +59,16 @@
   "settings.appearance": "Appearance",
   "settings.markdown": "Markdown",
   "settings.security": "Security",
-  "settings.shortcuts": "Keyboard Shortcuts"
+  "settings.shortcuts": "Keyboard Shortcuts",
+  "mermaid.fullscreenTitle": "Mermaid Diagram",
+  "mermaid.fit": "Fit",
+  "mermaid.source": "Source",
+  "mermaid.downloadSvg": "SVG",
+  "workspace.readingControls": "Reading Controls",
+  "workspace.readingWidth": "Width",
+  "workspace.lineHeight": "Line Height",
+  "workspace.fontSize": "Font Size",
+  "workspace.lineNumbers": "Line Numbers",
+  "workspace.showingLines": "Lines {start}–{end} of {total}",
+  "workspace.frontmatterSummary": "Frontmatter"
 }

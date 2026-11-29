@@ -7,9 +7,13 @@ src/
 webview/
 tests/
 docs/
+DEVELOPMENT.md
 tsconfig.json
 tsconfig.webview.json
 vite.config.ts
 vitest.config.ts
 *.map
+**/*.map
 *.vsix
+*.log
+.env*

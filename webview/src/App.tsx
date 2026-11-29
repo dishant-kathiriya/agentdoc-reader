@@ -15,6 +15,17 @@ import { SettingsView } from './pages/SettingsView';
 import { onHostMessage, postToHost } from './services/vscodeApi';
 import { applyThemeTokens } from './themes/applyTheme';
 
+// Sizing bounds
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 450;
+const DEFAULT_SIDEBAR_WIDTH = 260;
+
+const MIN_INFO_WIDTH = 220;
+const MAX_INFO_WIDTH = 450;
+const DEFAULT_INFO_WIDTH = 270;
+
+const MIN_CENTER_WIDTH = 380;
+
 export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +45,9 @@ export function App() {
     enableMermaid: true,
     enableSecretScan: true,
     enableSuspiciousInstructionScan: true,
+    showCodeLineNumbers: false,
+    sidebarWidthPx: DEFAULT_SIDEBAR_WIDTH,
+    infoPanelWidthPx: DEFAULT_INFO_WIDTH,
   });
   const [activeDoc, setActiveDoc] = useState<LoadedDocumentDto | null>(null);
   const [mode, setMode] = useState<'preview' | 'source'>('preview');
@@ -45,6 +59,14 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SearchMatchDto[]>([]);
   const [searchQueryEcho, setSearchQueryEcho] = useState('');
 
+  // Active TOC heading tracked globally to synchronize between Center & Right panels
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+
+  // Dragging state for resizers
+  const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
+  const [isDraggingInfo, setIsDraggingInfo] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const isHistoryNavRef = useRef(false);
@@ -63,6 +85,48 @@ export function App() {
       return next;
     });
     postToHost({ type: 'state:updateSettings', settings: patch });
+  }, []);
+
+  const userSidebarPrefRef = useRef(true);
+  const userInfoPrefRef = useRef(true);
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarOpen((v) => {
+      const next = !v;
+      userSidebarPrefRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const toggleInfo = useCallback(() => {
+    setIsInfoOpen((v) => {
+      const next = !v;
+      userInfoPrefRef.current = next;
+      return next;
+    });
+  }, []);
+
+  // ── Responsive window sizing listener ─────────────────────────────────────
+  useEffect(() => {
+    let lastWidth = window.innerWidth;
+    const handleResize = () => {
+      const width = window.innerWidth;
+      if (width >= 1200 && lastWidth < 1200) {
+        if (userSidebarPrefRef.current) setIsSidebarOpen(true);
+        if (userInfoPrefRef.current) setIsInfoOpen(true);
+      } else if (width >= 900 && lastWidth < 900) {
+        if (userSidebarPrefRef.current) setIsSidebarOpen(true);
+      } else if (width < 900) {
+        setIsSidebarOpen(false);
+        setIsInfoOpen(false);
+      } else if (width < 1200) {
+        setIsInfoOpen(false);
+      }
+      lastWidth = width;
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   useEffect(() => {
@@ -100,6 +164,7 @@ export function App() {
         case 'document:loaded':
           setError(null);
           setActiveDoc(msg.document);
+          setActiveHeadingId(msg.document.toc[0]?.id ?? null);
           if (isHistoryNavRef.current) {
             isHistoryNavRef.current = false;
           } else {
@@ -153,6 +218,66 @@ export function App() {
     return unsubscribe;
   }, [historyIdx]);
 
+  // ── Dragging logic for Left Sidebar ───────────────────────────────────────
+  const handleSidebarPointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    setIsDraggingSidebar(true);
+
+    const onPointerMove = (moveEv: PointerEvent) => {
+      const containerRect = containerRef.current?.getBoundingClientRect();
+      const containerLeft = containerRect?.left ?? 0;
+      const totalWidth = containerRect?.width ?? window.innerWidth;
+      const currentInfoWidth = isInfoOpen ? infoWidth : 0;
+      const maxAllowed = Math.max(
+        MIN_SIDEBAR_WIDTH,
+        totalWidth - currentInfoWidth - MIN_CENTER_WIDTH
+      );
+      const effectiveMax = Math.min(MAX_SIDEBAR_WIDTH, maxAllowed);
+      const newWidth = Math.round(moveEv.clientX - containerLeft);
+      const clamped = Math.min(effectiveMax, Math.max(MIN_SIDEBAR_WIDTH, newWidth));
+      updateSettings({ sidebarWidthPx: clamped });
+    };
+
+    const onPointerUp = () => {
+      setIsDraggingSidebar(false);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  // ── Dragging logic for Right Info Panel ───────────────────────────────────
+  const handleInfoPointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    setIsDraggingInfo(true);
+
+    const onPointerMove = (moveEv: PointerEvent) => {
+      const containerRect = containerRef.current?.getBoundingClientRect();
+      const containerRight = containerRect?.right ?? window.innerWidth;
+      const totalWidth = containerRect?.width ?? window.innerWidth;
+      const currentSidebarWidth = isSidebarOpen ? sidebarWidth : 0;
+      const maxAllowed = Math.max(
+        MIN_INFO_WIDTH,
+        totalWidth - currentSidebarWidth - MIN_CENTER_WIDTH
+      );
+      const effectiveMax = Math.min(MAX_INFO_WIDTH, maxAllowed);
+      const newWidth = Math.round(containerRight - moveEv.clientX);
+      const clamped = Math.min(effectiveMax, Math.max(MIN_INFO_WIDTH, newWidth));
+      updateSettings({ infoPanelWidthPx: clamped });
+    };
+
+    const onPointerUp = () => {
+      setIsDraggingInfo(false);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
   const canGoBack = historyIdx > 0;
   const canGoForward = historyIdx >= 0 && historyIdx < history.length - 1;
 
@@ -180,7 +305,7 @@ export function App() {
     }
   }, [canGoForward, history, historyIdx, openUri]);
 
-  // Webview-scoped keyboard shortcuts (non-conflicting with host editor)
+  // Keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -195,10 +320,10 @@ export function App() {
         setMode((m) => (m === 'preview' ? 'source' : 'preview'));
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
-        setIsSidebarOpen((v) => !v);
+        toggleSidebar();
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'i') {
         e.preventDefault();
-        setIsInfoOpen((v) => !v);
+        toggleInfo();
       } else if (e.altKey && e.key === '[') {
         e.preventDefault();
         goBack();
@@ -226,18 +351,25 @@ export function App() {
     );
   }
 
+  const sidebarWidth = isSidebarOpen ? (settings.sidebarWidthPx ?? DEFAULT_SIDEBAR_WIDTH) : 0;
+  const infoWidth = isInfoOpen && !isSettingsOpen ? (settings.infoPanelWidthPx ?? DEFAULT_INFO_WIDTH) : 0;
+
   return (
     <div
-      className={`reader-shell density-${settings.density}`}
+      ref={containerRef}
+      className={`reader-shell density-${settings.density} ${isDraggingSidebar || isDraggingInfo ? 'is-resizing' : ''}`}
       data-theme={settings.theme}
       style={
         {
           '--doc-font-size': `${settings.fontSizePx}px`,
           '--doc-reading-width': `${settings.readingWidthCh}ch`,
           '--doc-line-height': String(settings.lineHeight),
+          '--sidebar-width': `${sidebarWidth}px`,
+          '--info-width': `${infoWidth}px`,
         } as React.CSSProperties
       }
     >
+      {/* ── Left Panel: Sidebar ── */}
       <Sidebar
         workspaceNames={workspaceNames}
         files={files}
@@ -245,6 +377,7 @@ export function App() {
         recentUris={recentUris}
         activeUri={activeDoc?.uri}
         isOpen={isSidebarOpen}
+        widthPx={sidebarWidth}
         onSelectFile={(uri) => openUri(uri)}
         onToggleFavorite={(uri) =>
           postToHost({ type: 'state:toggleFavorite', uri })
@@ -252,6 +385,35 @@ export function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
+      {/* ── Left Resizer Handle ── */}
+      {isSidebarOpen && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label="Resize Documentation Explorer"
+          aria-valuenow={sidebarWidth}
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={MAX_SIDEBAR_WIDTH}
+          className={`panel-resizer resizer-left ${isDraggingSidebar ? 'is-active' : ''}`}
+          onPointerDown={handleSidebarPointerDown}
+          onDoubleClick={() => updateSettings({ sidebarWidthPx: DEFAULT_SIDEBAR_WIDTH })}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') {
+              updateSettings({ sidebarWidthPx: Math.max(MIN_SIDEBAR_WIDTH, sidebarWidth - 10) });
+            } else if (e.key === 'ArrowRight') {
+              const totalWidth = containerRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+              const currentInfoWidth = isInfoOpen ? infoWidth : 0;
+              const maxAllowed = Math.max(
+                MIN_SIDEBAR_WIDTH,
+                Math.min(MAX_SIDEBAR_WIDTH, totalWidth - currentInfoWidth - MIN_CENTER_WIDTH)
+              );
+              updateSettings({ sidebarWidthPx: Math.min(maxAllowed, sidebarWidth + 10) });
+            }
+          }}
+        />
+      )}
+
+      {/* ── Center Panel: Document Workspace ── */}
       <main className="reader-main">
         {error && (
           <div className="error-banner" role="alert">
@@ -272,13 +434,20 @@ export function App() {
             document={activeDoc}
             themeId={settings.theme}
             showToc={settings.showToc}
+            isInfoOpen={isInfoOpen}
+            activeHeadingId={activeHeadingId}
+            onActiveHeadingChange={setActiveHeadingId}
             enableMermaid={settings.enableMermaid}
+            showCodeLineNumbers={settings.showCodeLineNumbers}
+            fontSizePx={settings.fontSizePx}
+            readingWidthCh={settings.readingWidthCh}
+            lineHeight={settings.lineHeight}
             onSelectTheme={(theme) => updateSettings({ theme })}
+            onUpdateSettings={updateSettings}
             hasFiles={files.length > 0}
             mode={mode}
             onModeChange={setMode}
             isSidebarOpen={isSidebarOpen}
-            isInfoOpen={isInfoOpen}
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             onBack={goBack}
@@ -286,8 +455,8 @@ export function App() {
             onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
             isFindOpen={isFindOpen}
             onCloseFind={() => setIsFindOpen(false)}
-            onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
-            onToggleInfo={() => setIsInfoOpen((v) => !v)}
+            onToggleSidebar={toggleSidebar}
+            onToggleInfo={toggleInfo}
             onRefresh={() => postToHost({ type: 'document:refresh' })}
             onOpenInEditor={(uri) => postToHost({ type: 'document:openInEditor', uri })}
             onRevealInExplorer={(uri) =>
@@ -301,10 +470,46 @@ export function App() {
         )}
       </main>
 
+      {/* ── Right Resizer Handle ── */}
+      {isInfoOpen && !isSettingsOpen && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label="Resize Document Inspector"
+          aria-valuenow={infoWidth}
+          aria-valuemin={MIN_INFO_WIDTH}
+          aria-valuemax={MAX_INFO_WIDTH}
+          className={`panel-resizer resizer-right ${isDraggingInfo ? 'is-active' : ''}`}
+          onPointerDown={handleInfoPointerDown}
+          onDoubleClick={() => updateSettings({ infoPanelWidthPx: DEFAULT_INFO_WIDTH })}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') {
+              updateSettings({ infoPanelWidthPx: Math.max(MIN_INFO_WIDTH, infoWidth - 10) });
+            } else if (e.key === 'ArrowLeft') {
+              const totalWidth = containerRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+              const currentSidebarWidth = isSidebarOpen ? sidebarWidth : 0;
+              const maxAllowed = Math.max(
+                MIN_INFO_WIDTH,
+                Math.min(MAX_INFO_WIDTH, totalWidth - currentSidebarWidth - MIN_CENTER_WIDTH)
+              );
+              updateSettings({ infoPanelWidthPx: Math.min(maxAllowed, infoWidth + 10) });
+            }
+          }}
+        />
+      )}
+
+      {/* ── Right Panel: Info & Primary TOC ── */}
       {!isSettingsOpen && (
         <InfoPanel
           document={activeDoc}
           isOpen={isInfoOpen}
+          widthPx={infoWidth}
+          activeHeadingId={activeHeadingId}
+          onSelectHeading={(id) => {
+            setActiveHeadingId(id);
+            const heading = document.querySelector(`#${CSS.escape(id)}`);
+            heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
           onOpenUri={(uri) => openUri(uri)}
         />
       )}

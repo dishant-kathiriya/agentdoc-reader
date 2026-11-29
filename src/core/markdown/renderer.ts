@@ -17,6 +17,15 @@ import 'prismjs/components/prism-rust';
 import 'prismjs/components/prism-go';
 import 'prismjs/components/prism-sql';
 import 'prismjs/components/prism-diff';
+import 'prismjs/components/prism-markup'; // HTML / XML
+import 'prismjs/components/prism-powershell';
+import 'prismjs/components/prism-toml';
+import 'prismjs/components/prism-ini';
+import 'prismjs/components/prism-docker';
+import 'prismjs/components/prism-graphql';
+import 'prismjs/components/prism-java'; // requires clike (already loaded)
+import 'prismjs/components/prism-c'; // requires clike (already loaded)
+import 'prismjs/components/prism-cpp'; // requires c (must follow c)
 import { parseFrontmatter, type FrontmatterWarning } from '../parser/frontmatter';
 import { sanitizeMarkdownHtml } from './sanitizer';
 
@@ -47,7 +56,53 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   md: 'markdown',
   py: 'python',
   rs: 'rust',
+  html: 'markup',
+  xml: 'markup',
+  ps1: 'powershell',
+  dockerfile: 'docker',
 };
+
+const CALLOUT_TYPES = ['note', 'tip', 'important', 'warning', 'caution'] as const;
+type CalloutType = (typeof CALLOUT_TYPES)[number];
+
+const CALLOUT_ICONS: Record<CalloutType, string> = {
+  note: 'ℹ️',
+  tip: '💡',
+  important: '❗',
+  warning: '⚠️',
+  caution: '🔴',
+};
+
+const CALLOUT_LABELS: Record<CalloutType, string> = {
+  note: 'Note',
+  tip: 'Tip',
+  important: 'Important',
+  warning: 'Warning',
+  caution: 'Caution',
+};
+
+/**
+ * Post-process rendered HTML to transform GitHub-style callouts:
+ *   > [!NOTE]
+ *   > Content
+ * into semantic <blockquote class="callout callout-note"> blocks.
+ */
+function transformCallouts(html: string): string {
+  return html.replace(
+    /<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([\s\S]*?)<\/p>/gi,
+    (_match, rawType: string, rest: string) => {
+      const type = rawType.toLowerCase() as CalloutType;
+      const icon = CALLOUT_ICONS[type] ?? '';
+      const label = CALLOUT_LABELS[type] ?? rawType;
+      const body = rest.trim();
+      return (
+        `<blockquote class="callout callout-${type}">` +
+        `<p class="callout-title"><span class="callout-icon" aria-hidden="true">${icon}</span>${label}</p>` +
+        (body ? `<p class="callout-body">${body}</p>` : '')
+      );
+    }
+  );
+}
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -142,7 +197,8 @@ export function renderMarkdownDocument(source: string): RenderedMarkdown {
   };
 
   const dirtyHtml = md.render(fm.body);
-  const safeHtml = sanitizeMarkdownHtml(dirtyHtml);
+  const withCallouts = transformCallouts(dirtyHtml);
+  const safeHtml = sanitizeMarkdownHtml(withCallouts);
 
   return {
     html: safeHtml,

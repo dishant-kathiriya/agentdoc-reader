@@ -450,6 +450,18 @@ export interface MermaidThemeConfig {
     tertiaryColor: string;
     noteBkgColor: string;
     noteTextColor: string;
+    noteBorderColor: string;
+    nodeBorder: string;
+    clusterBkg: string;
+    clusterBorder: string;
+    edgeLabelBackground: string;
+    actorBkg: string;
+    actorBorder: string;
+    actorTextColor: string;
+    signalColor: string;
+    signalTextColor: string;
+    labelTextColor: string;
+    textColor: string;
   };
 }
 
@@ -474,6 +486,18 @@ export function getMermaidThemeConfig(themeId: ThemeId): MermaidThemeConfig {
       tertiaryColor: t['--bg-surface'],
       noteBkgColor: t['--blockquote-bg'],
       noteTextColor: t['--blockquote-text'],
+      noteBorderColor: t['--blockquote-border'],
+      nodeBorder: t['--border-strong'],
+      clusterBkg: t['--bg-surface'],
+      clusterBorder: t['--border-subtle'],
+      edgeLabelBackground: t['--bg-primary'],
+      actorBkg: t['--bg-elevated'],
+      actorBorder: t['--border-strong'],
+      actorTextColor: t['--text-heading'],
+      signalColor: t['--text-secondary'],
+      signalTextColor: t['--text-primary'],
+      labelTextColor: t['--text-primary'],
+      textColor: t['--text-primary'],
     },
   };
 }

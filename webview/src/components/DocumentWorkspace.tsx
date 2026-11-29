@@ -1,21 +1,124 @@
 import DOMPurify from 'dompurify';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LoadedDocumentDto, ThemeId } from '../../../src/shared/ipc';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ExtensionSettings, LoadedDocumentDto, ThemeId } from '../../../src/shared/ipc';
 import { t } from '../i18n';
 import { renderMermaidBlocks } from '../services/mermaidRenderer';
 import { THEME_LIST } from '../themes/themes';
+import { MermaidDiagramModal } from './MermaidDiagramModal';
+
+const SOURCE_CHUNK = 150;
+
+interface ReadingControlsProps {
+  fontSizePx: number;
+  readingWidthCh: number;
+  lineHeight: number;
+  showCodeLineNumbers: boolean;
+  onUpdate: (patch: Partial<ExtensionSettings>) => void;
+}
+
+function ReadingControls({
+  fontSizePx,
+  readingWidthCh,
+  lineHeight,
+  showCodeLineNumbers,
+  onUpdate,
+}: ReadingControlsProps) {
+  const [open, setOpen] = useState(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  return (
+    <div className="reading-controls-wrap" ref={popoverRef}>
+      <button
+        type="button"
+        className={`action-btn reading-controls-btn ${open ? 'is-active' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-label={t('workspace.readingControls')}
+        title={t('workspace.readingControls')}
+      >
+        Aa
+      </button>
+      {open && (
+        <div className="reading-controls-popover" role="dialog" aria-label={t('workspace.readingControls')}>
+          <label className="rc-row">
+            <span className="rc-label">{t('workspace.fontSize')}</span>
+            <input
+              type="range"
+              min={12}
+              max={22}
+              step={1}
+              value={fontSizePx}
+              onChange={(e) => onUpdate({ fontSizePx: Number(e.target.value) })}
+            />
+            <span className="rc-value">{fontSizePx}px</span>
+          </label>
+          <label className="rc-row">
+            <span className="rc-label">{t('workspace.readingWidth')}</span>
+            <input
+              type="range"
+              min={55}
+              max={100}
+              step={5}
+              value={readingWidthCh}
+              onChange={(e) => onUpdate({ readingWidthCh: Number(e.target.value) })}
+            />
+            <span className="rc-value">{readingWidthCh}ch</span>
+          </label>
+          <label className="rc-row">
+            <span className="rc-label">{t('workspace.lineHeight')}</span>
+            <select
+              value={lineHeight}
+              onChange={(e) => onUpdate({ lineHeight: Number(e.target.value) })}
+            >
+              <option value={1.3}>Tight (1.3)</option>
+              <option value={1.5}>Normal (1.5)</option>
+              <option value={1.7}>Relaxed (1.7)</option>
+              <option value={1.9}>Loose (1.9)</option>
+              <option value={2.1}>Wide (2.1)</option>
+            </select>
+          </label>
+          <label className="rc-row rc-row-check">
+            <input
+              type="checkbox"
+              checked={showCodeLineNumbers}
+              onChange={(e) => onUpdate({ showCodeLineNumbers: e.target.checked })}
+            />
+            <span className="rc-label">{t('workspace.lineNumbers')}</span>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface DocumentWorkspaceProps {
   document: LoadedDocumentDto | null;
   themeId: ThemeId;
   showToc: boolean;
+  isInfoOpen: boolean;
+  activeHeadingId: string | null;
+  onActiveHeadingChange: (id: string | null) => void;
   enableMermaid: boolean;
+  showCodeLineNumbers: boolean;
+  fontSizePx: number;
+  readingWidthCh: number;
+  lineHeight: number;
   onSelectTheme: (themeId: ThemeId) => void;
+  onUpdateSettings: (patch: Partial<ExtensionSettings>) => void;
   hasFiles: boolean;
   mode: 'preview' | 'source';
   onModeChange: (mode: 'preview' | 'source') => void;
   isSidebarOpen: boolean;
-  isInfoOpen: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   onBack: () => void;
@@ -36,13 +139,20 @@ export function DocumentWorkspace({
   document: doc,
   themeId,
   showToc,
+  isInfoOpen,
+  activeHeadingId,
+  onActiveHeadingChange,
   enableMermaid,
+  showCodeLineNumbers,
+  fontSizePx,
+  readingWidthCh,
+  lineHeight,
   onSelectTheme,
+  onUpdateSettings,
   hasFiles,
   mode,
   onModeChange,
   isSidebarOpen,
-  isInfoOpen,
   canGoBack,
   canGoForward,
   onBack,
@@ -60,14 +170,29 @@ export function DocumentWorkspace({
 }: DocumentWorkspaceProps) {
   const [copiedDoc, setCopiedDoc] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [findQuery, setFindQuery] = useState('');
   const [findMatches, setFindMatches] = useState<HTMLElement[]>([]);
   const [findIndex, setFindIndex] = useState(0);
+  const [fullscreenDiagram, setFullscreenDiagram] = useState<{
+    svg: string;
+    source: string;
+  } | null>(null);
+
+  // Compact TOC popover when right panel is collapsed
+  const [isCompactTocOpen, setIsCompactTocOpen] = useState(false);
+  // Overflow menu state (•••)
+  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+
+  // Windowed source mode state
+  const [sourceStart, setSourceStart] = useState(0);
+  const [sourceEnd, setSourceEnd] = useState(SOURCE_CHUNK);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
+  const overflowRef = useRef<HTMLDivElement>(null);
+  const tocPopoverRef = useRef<HTMLDivElement>(null);
+  const scrollRatioRef = useRef<number>(0);
 
   const sanitizedHtml = useMemo(() => {
     if (!doc) {
@@ -77,6 +202,48 @@ export function DocumentWorkspace({
       ADD_ATTR: ['data-mermaid-source', 'data-language', 'loading'],
     });
   }, [doc]);
+
+  // Close popovers on click outside
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (overflowRef.current && !overflowRef.current.contains(target)) {
+        setIsOverflowOpen(false);
+      }
+      if (tocPopoverRef.current && !tocPopoverRef.current.contains(target)) {
+        setIsCompactTocOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  useEffect(() => {
+    setSourceStart(0);
+    setSourceEnd(SOURCE_CHUNK);
+  }, [doc?.uri, mode]);
+
+  const handleModeChange = useCallback(
+    (nextMode: 'preview' | 'source') => {
+      if (scrollRef.current) {
+        const el = scrollRef.current;
+        const max = el.scrollHeight - el.clientHeight;
+        scrollRatioRef.current = max > 0 ? el.scrollTop / max : 0;
+      }
+      onModeChange(nextMode);
+    },
+    [onModeChange]
+  );
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      const max = el.scrollHeight - el.clientHeight;
+      el.scrollTop = scrollRatioRef.current * max;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [mode]);
 
   useEffect(() => {
     if (isFindOpen) {
@@ -90,7 +257,7 @@ export function DocumentWorkspace({
 
   useEffect(() => {
     setScrollProgress(0);
-    setActiveHeadingId(doc?.toc[0]?.id ?? null);
+    onActiveHeadingChange(doc?.toc[0]?.id ?? null);
     if (!scrollRef.current) {
       return;
     }
@@ -104,7 +271,7 @@ export function DocumentWorkspace({
     scrollRef.current.scrollTop = 0;
   }, [doc?.uri, doc?.anchor, doc?.toc]);
 
-  // Active-heading TOC scroll spy via IntersectionObserver
+  // TOC scroll-spy via IntersectionObserver
   useEffect(() => {
     const root = scrollRef.current;
     const article = articleRef.current;
@@ -126,7 +293,7 @@ export function DocumentWorkspace({
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         const first = visible[0];
         if (first?.target instanceof HTMLElement && first.target.id) {
-          setActiveHeadingId(first.target.id);
+          onActiveHeadingChange(first.target.id);
         }
       },
       {
@@ -138,9 +305,9 @@ export function DocumentWorkspace({
 
     headings.forEach((h) => observer.observe(h));
     return () => observer.disconnect();
-  }, [sanitizedHtml, mode, doc]);
+  }, [sanitizedHtml, mode, doc, onActiveHeadingChange]);
 
-  // In-document find matching across block elements in Preview mode or source lines in Source mode
+  // In-document find
   useEffect(() => {
     const container = scrollRef.current;
     if (!container) {
@@ -189,7 +356,7 @@ export function DocumentWorkspace({
     setFindIndex(nextIdx);
   };
 
-  // Add Copy buttons to fenced code blocks after HTML render
+  // Code block copy buttons & line numbers
   useEffect(() => {
     const root = articleRef.current;
     if (!root || mode !== 'preview') {
@@ -198,46 +365,78 @@ export function DocumentWorkspace({
 
     const wrappers = root.querySelectorAll<HTMLElement>('.code-block-wrapper');
     wrappers.forEach((wrapper) => {
-      if (wrapper.querySelector('.code-copy-btn')) {
-        return;
-      }
-      const lang = wrapper.getAttribute('data-language') ?? 'text';
-      const header = window.document.createElement('div');
-      header.className = 'code-block-header';
+      if (!wrapper.querySelector('.code-copy-btn')) {
+        const lang = wrapper.getAttribute('data-language') ?? 'text';
+        const header = window.document.createElement('div');
+        header.className = 'code-block-header';
 
-      const langSpan = window.document.createElement('span');
-      langSpan.className = 'code-block-lang';
-      langSpan.textContent = lang;
+        const langSpan = window.document.createElement('span');
+        langSpan.className = 'code-block-lang';
+        langSpan.textContent = lang;
 
-      const btn = window.document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'code-copy-btn';
-      btn.textContent = t('workspace.copyContent');
-      btn.setAttribute('aria-label', t('workspace.copyCode'));
+        const btn = window.document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'code-copy-btn';
+        btn.textContent = t('workspace.copyContent');
+        btn.setAttribute('aria-label', t('workspace.copyCode'));
 
-      btn.addEventListener('click', () => {
-        const codeText = wrapper.querySelector('code')?.textContent ?? '';
-        void navigator.clipboard?.writeText(codeText).then(() => {
-          btn.textContent = t('workspace.copied');
-          setTimeout(() => {
-            btn.textContent = t('workspace.copyContent');
-          }, 1500);
+        btn.addEventListener('click', () => {
+          const codeText = wrapper.querySelector('code')?.textContent ?? '';
+          void navigator.clipboard?.writeText(codeText).then(() => {
+            btn.textContent = t('workspace.copied');
+            setTimeout(() => {
+              btn.textContent = t('workspace.copyContent');
+            }, 1500);
+          });
         });
-      });
 
-      header.appendChild(langSpan);
-      header.appendChild(btn);
-      wrapper.insertBefore(header, wrapper.firstChild);
+        header.appendChild(langSpan);
+        header.appendChild(btn);
+        wrapper.insertBefore(header, wrapper.firstChild);
+      }
+
+      const codeEl = wrapper.querySelector<HTMLElement>('code');
+      if (codeEl) {
+        if (showCodeLineNumbers) {
+          wrapper.classList.add('has-line-numbers');
+          if (!wrapper.dataset.lineNumbersApplied) {
+            wrapper.dataset.originalCode = codeEl.innerHTML;
+            wrapper.dataset.lineNumbersApplied = '1';
+            const lines = codeEl.innerHTML.split('\n');
+            if (lines[lines.length - 1] === '') lines.pop();
+            codeEl.innerHTML = lines
+              .map(
+                (lineHtml, i) =>
+                  `<span class="code-line"><span class="code-line-num" aria-hidden="true">${i + 1}</span><span class="code-line-content">${lineHtml}</span></span>`
+              )
+              .join('\n');
+          }
+        } else {
+          wrapper.classList.remove('has-line-numbers');
+          if (wrapper.dataset.lineNumbersApplied && wrapper.dataset.originalCode) {
+            codeEl.innerHTML = wrapper.dataset.originalCode;
+            delete wrapper.dataset.lineNumbersApplied;
+            delete wrapper.dataset.originalCode;
+          }
+        }
+      }
     });
-  }, [sanitizedHtml, mode]);
+  }, [sanitizedHtml, mode, showCodeLineNumbers]);
 
-  // Lazy-load and render Mermaid diagrams with resolved theme tokens (re-renders on theme switch)
+  // Mermaid blocks
   useEffect(() => {
     const root = articleRef.current;
     if (!root || mode !== 'preview' || !doc?.hasMermaid || !enableMermaid) {
       return;
     }
-    void renderMermaidBlocks(root, themeId);
+    const controller = new AbortController();
+    void renderMermaidBlocks(root, themeId, {
+      signal: controller.signal,
+      onFullscreen: (svg, source) => setFullscreenDiagram({ svg, source }),
+    });
+    return () => {
+      controller.abort();
+    };
   }, [sanitizedHtml, mode, doc?.hasMermaid, themeId, enableMermaid]);
 
   const handleScroll = () => {
@@ -263,7 +462,7 @@ export function DocumentWorkspace({
     if (href.startsWith('#')) {
       const id = href.slice(1);
       const heading = scrollRef.current?.querySelector(`#${CSS.escape(id)}`);
-      heading?.scrollIntoView();
+      heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
@@ -288,10 +487,41 @@ export function DocumentWorkspace({
     });
   };
 
+  const topSentinelRef = useRef<HTMLDivElement>(null);
+  const botSentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (mode !== 'source' || !doc) return;
+    const root = scrollRef.current;
+    if (!root) return;
+
+    const lines = doc.rawSource.split(/\r?\n/);
+    const total = lines.length;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          if (entry.target === topSentinelRef.current) {
+            setSourceStart((s) => Math.max(0, s - SOURCE_CHUNK));
+          } else if (entry.target === botSentinelRef.current) {
+            setSourceEnd((e) => Math.min(total, e + SOURCE_CHUNK));
+          }
+        });
+      },
+      { root, rootMargin: '200px 0px' }
+    );
+
+    if (topSentinelRef.current) observer.observe(topSentinelRef.current);
+    if (botSentinelRef.current) observer.observe(botSentinelRef.current);
+    return () => observer.disconnect();
+  }, [mode, doc, sourceStart, sourceEnd]);
+
+  // Empty state with quick start shortcuts
   if (!doc) {
     return (
       <section className="doc-workspace">
-        <div className="workspace-topbar">
+        <header className="workspace-topbar">
           <div className="topbar-left">
             <button
               type="button"
@@ -301,20 +531,38 @@ export function DocumentWorkspace({
             >
               {isSidebarOpen ? '⟨' : '⟩'}
             </button>
-            <span className="workspace-empty-title">{t('app.title')}</span>
+            <span className="workspace-empty-title">AgentStack Reader</span>
           </div>
           <button type="button" className="action-btn" onClick={onOpenQuickSwitcher}>
             {t('workspace.quickSwitch')}
           </button>
-        </div>
+        </header>
         <div className="workspace-empty">
-          <p>{hasFiles ? t('app.selectDocument') : t('app.emptyWorkspace')}</p>
+          <div className="workspace-empty-card">
+            <div className="empty-icon">📖</div>
+            <h2 className="empty-title">Welcome to AgentStack Reader</h2>
+            <p className="empty-desc">
+              {hasFiles
+                ? 'Select a document or agent instruction file from the explorer to begin reading.'
+                : 'No documentation or AI instruction files discovered in this workspace.'}
+            </p>
+            <div className="empty-shortcuts">
+              <button type="button" className="action-btn empty-btn" onClick={onOpenQuickSwitcher}>
+                🔍 Quick Switcher (Ctrl+K)
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     );
   }
 
   const tocItems = doc.toc.filter((h) => h.level <= 4);
+  const sourceLines = doc.rawSource.split(/\r?\n/);
+  const totalLines = sourceLines.length;
+  const visibleLines = sourceLines.slice(sourceStart, sourceEnd);
+  const hasFrontmatterData =
+    doc.frontmatter.hasFrontmatter && Object.keys(doc.frontmatter.data).length > 0;
 
   return (
     <section className="doc-workspace">
@@ -359,6 +607,34 @@ export function DocumentWorkspace({
         </div>
 
         <div className="topbar-actions">
+          {/* Primary View Mode Switch */}
+          <div className="segmented-control" role="group" aria-label="View mode">
+            <button
+              type="button"
+              className={`seg-btn ${mode === 'preview' ? 'is-active' : ''}`}
+              onClick={() => handleModeChange('preview')}
+            >
+              {t('workspace.preview')}
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${mode === 'source' ? 'is-active' : ''}`}
+              onClick={() => handleModeChange('source')}
+            >
+              {t('workspace.source')}
+            </button>
+          </div>
+
+          {/* Reading Controls */}
+          <ReadingControls
+            fontSizePx={fontSizePx}
+            readingWidthCh={readingWidthCh}
+            lineHeight={lineHeight}
+            showCodeLineNumbers={showCodeLineNumbers}
+            onUpdate={onUpdateSettings}
+          />
+
+          {/* Theme Selector */}
           <select
             className="theme-select"
             aria-label="Theme"
@@ -372,45 +648,114 @@ export function DocumentWorkspace({
             ))}
           </select>
 
+          {/* Quick Switcher Button */}
           <button type="button" className="action-btn" onClick={onOpenQuickSwitcher}>
-            {t('workspace.quickSwitch')}
+            🔍 {t('workspace.quickSwitch')}
           </button>
 
-          <div className="segmented-control" role="group" aria-label="View mode">
+          {/* Compact TOC Popover Button (visible when right panel is closed) */}
+          {!isInfoOpen && tocItems.length > 0 && (
+            <div className="compact-toc-wrap" ref={tocPopoverRef}>
+              <button
+                type="button"
+                className={`action-btn ${isCompactTocOpen ? 'is-active' : ''}`}
+                onClick={() => setIsCompactTocOpen((v) => !v)}
+                title={t('workspace.toc')}
+              >
+                📑 TOC
+              </button>
+              {isCompactTocOpen && (
+                <div className="compact-toc-popover" role="dialog" aria-label={t('workspace.toc')}>
+                  <div className="compact-toc-header">{t('workspace.toc')}</div>
+                  <ul className="compact-toc-list">
+                    {tocItems.map((item) => (
+                      <li key={item.id} className={`toc-level-${item.level}`}>
+                        <button
+                          type="button"
+                          className={`compact-toc-btn ${item.id === activeHeadingId ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setIsCompactTocOpen(false);
+                            onActiveHeadingChange(item.id);
+                            scrollRef.current
+                              ?.querySelector(`#${CSS.escape(item.id)}`)
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                        >
+                          {item.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Overflow Menu (•••) for secondary actions */}
+          <div className="overflow-menu-wrap" ref={overflowRef}>
             <button
               type="button"
-              className={`seg-btn ${mode === 'preview' ? 'is-active' : ''}`}
-              onClick={() => onModeChange('preview')}
+              className={`action-btn overflow-btn ${isOverflowOpen ? 'is-active' : ''}`}
+              onClick={() => setIsOverflowOpen((v) => !v)}
+              aria-label="More actions"
+              title="More actions"
             >
-              {t('workspace.preview')}
+              •••
             </button>
-            <button
-              type="button"
-              className={`seg-btn ${mode === 'source' ? 'is-active' : ''}`}
-              onClick={() => onModeChange('source')}
-            >
-              {t('workspace.source')}
-            </button>
+            {isOverflowOpen && (
+              <div className="overflow-dropdown" role="menu">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    onOpenInEditor(doc.uri);
+                  }}
+                >
+                  📝 {t('workspace.openInEditor')}
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    handleCopyDocument();
+                  }}
+                >
+                  📋 {copiedDoc ? t('workspace.copied') : t('workspace.copyContent')}
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    onRefresh();
+                  }}
+                >
+                  🔄 {t('workspace.refresh')}
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    onRevealInExplorer(doc.uri);
+                  }}
+                >
+                  📂 {t('workspace.revealInExplorer')}
+                </button>
+              </div>
+            )}
           </div>
 
-          <button type="button" className="action-btn" onClick={() => onOpenInEditor(doc.uri)}>
-            {t('workspace.openInEditor')}
-          </button>
-          <button type="button" className="action-btn" onClick={handleCopyDocument}>
-            {copiedDoc ? t('workspace.copied') : t('workspace.copyContent')}
-          </button>
-          <button type="button" className="action-btn" onClick={onRefresh}>
-            {t('workspace.refresh')}
-          </button>
-          <button type="button" className="action-btn" onClick={() => onRevealInExplorer(doc.uri)}>
-            {t('workspace.revealInExplorer')}
-          </button>
+          {/* Right Panel Toggle Button */}
           <button
             type="button"
             className={`action-btn ${isInfoOpen ? 'is-active' : ''}`}
             onClick={onToggleInfo}
+            title={t('workspace.toggleInfo')}
           >
-            {t('workspace.toggleInfo')}
+            ℹ️ {t('workspace.toggleInfo')}
           </button>
         </div>
       </header>
@@ -472,6 +817,22 @@ export function DocumentWorkspace({
         <div className="doc-scroll-area" ref={scrollRef} onScroll={handleScroll}>
           {mode === 'preview' ? (
             <div className="doc-reading-shell">
+              {hasFrontmatterData && (
+                <details className="frontmatter-summary">
+                  <summary className="frontmatter-summary-title">
+                    {t('workspace.frontmatterSummary')} ({Object.keys(doc.frontmatter.data).length}{' '}
+                    fields)
+                  </summary>
+                  <dl className="frontmatter-dl">
+                    {Object.entries(doc.frontmatter.data).map(([k, v]) => (
+                      <div key={k} className="frontmatter-row">
+                        <dt className="frontmatter-key">{k}</dt>
+                        <dd className="frontmatter-val">{String(v)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              )}
               <article
                 ref={articleRef}
                 className="markdown-body"
@@ -481,45 +842,36 @@ export function DocumentWorkspace({
             </div>
           ) : (
             <div className="source-view">
-              {doc.rawSource.split(/\r?\n/).map((line, idx) => (
-                <div key={idx} className="source-line">
-                  <span className="source-line-num">{idx + 1}</span>
-                  <span className="source-line-text">{line || ' '}</span>
-                </div>
-              ))}
+              <div className="source-view-header">
+                {t('workspace.showingLines')
+                  .replace('{start}', String(sourceStart + 1))
+                  .replace('{end}', String(Math.min(sourceEnd, totalLines)))
+                  .replace('{total}', String(totalLines))}
+              </div>
+              {sourceStart > 0 && (
+                <div ref={topSentinelRef} className="source-sentinel" aria-hidden="true" />
+              )}
+              {visibleLines.map((line, i) => {
+                const lineNum = sourceStart + i + 1;
+                return (
+                  <div key={lineNum} className="source-line">
+                    <span className="source-line-num">{lineNum}</span>
+                    <span className="source-line-text">{line || ' '}</span>
+                  </div>
+                );
+              })}
+              {sourceEnd < totalLines && (
+                <div ref={botSentinelRef} className="source-sentinel" aria-hidden="true" />
+              )}
             </div>
           )}
         </div>
-
-        {mode === 'preview' && showToc && tocItems.length > 0 && (
-          <nav className="doc-toc" aria-label={t('workspace.toc')}>
-            <div className="doc-toc-title">{t('workspace.toc')}</div>
-            <ul className="doc-toc-list">
-              {tocItems.map((item) => {
-                const isActive = item.id === activeHeadingId;
-                return (
-                  <li key={item.id} className={`toc-level-${item.level}`}>
-                    <a
-                      href={`#${item.id}`}
-                      className={isActive ? 'is-active' : undefined}
-                      aria-current={isActive ? 'location' : undefined}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActiveHeadingId(item.id);
-                        scrollRef.current
-                          ?.querySelector(`#${CSS.escape(item.id)}`)
-                          ?.scrollIntoView();
-                      }}
-                    >
-                      {item.text}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
       </div>
+
+      <MermaidDiagramModal
+        diagram={fullscreenDiagram}
+        onClose={() => setFullscreenDiagram(null)}
+      />
     </section>
   );
 }

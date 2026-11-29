@@ -13,6 +13,15 @@
     "noEmit": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["webview/src/**/*.ts", "webview/src/**/*.tsx", "src/shared/**/*.ts"],
+  "include": [
+    "webview/src/**/*.ts",
+    "webview/src/**/*.tsx",
+    "src/shared/**/*.ts",
+    "src/types/**/*.d.ts",
+    "tests/unit/mermaidRenderer.test.ts",
+    "tests/unit/themes.test.ts",
+    "tests/unit/qaPhase1Phase2.test.ts",
+    "tests/unit/qaPhase3.test.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }
