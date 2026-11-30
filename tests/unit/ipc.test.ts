@@ -3,6 +3,7 @@ import {
   MAX_QUERY_LENGTH,
   MAX_URI_LENGTH,
   THEME_IDS,
+  areUrisEqual,
   parseHostMessage,
   parseWebviewMessage,
 } from '../../src/shared/ipc';
@@ -63,5 +64,32 @@ describe('IPC schemas and theme constraints', () => {
       recentUris: [],
     });
     expect(parsed?.type).toBe('host:initialized');
+  });
+
+  it('accepts document:open and document:loaded with requestId', () => {
+    const openMsg = parseWebviewMessage({
+      type: 'document:open',
+      uri: 'file:///workspace/README.md',
+      requestId: 42,
+    });
+    expect(openMsg).toEqual({
+      type: 'document:open',
+      uri: 'file:///workspace/README.md',
+      requestId: 42,
+    });
+
+    const activeMsg = parseHostMessage({
+      type: 'document:activeChanged',
+      uri: 'file:///workspace/README.md',
+    });
+    expect(activeMsg?.type).toBe('document:activeChanged');
+  });
+
+  it('correctly compares canonical URIs with areUrisEqual across Windows casing and encoding', () => {
+    expect(areUrisEqual('file:///c:/path/to/doc.md', 'file:///C:/path/to/doc.md')).toBe(true);
+    expect(areUrisEqual('file:///e:/my%20folder/file.md', 'file:///E:/my folder/file.md')).toBe(true);
+    expect(areUrisEqual('file:///path/to/dir/', 'file:///path/to/dir')).toBe(true);
+    expect(areUrisEqual('file:///path/A.md', 'file:///path/B.md')).toBe(false);
+    expect(areUrisEqual(undefined, null)).toBe(false);
   });
 });

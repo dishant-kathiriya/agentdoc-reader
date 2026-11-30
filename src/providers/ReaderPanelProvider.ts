@@ -11,6 +11,7 @@ import type { WorkspaceDiscoveryService } from '../discovery/WorkspaceDiscoveryS
 import {
   DEFAULT_EXTENSION_SETTINGS,
   ExtensionSettingsSchema,
+  areUrisEqual,
   parseWebviewMessage,
   type DiscoveredFileDto,
   type ExtensionSettings,
@@ -31,9 +32,20 @@ export class ReaderPanelProvider implements vscode.Disposable {
 
   private panel: vscode.WebviewPanel | undefined;
   private currentDocumentUri: string | undefined;
+  private currentRequestId = 0;
+  private isWebviewReady = false;
+  private pendingInitialDocument:
+    | { uri: string; anchor?: string; baseUri?: string }
+    | undefined;
   private activeSearchController: AbortController | undefined;
   private readonly parseCache = new DocumentParseCache<RenderedMarkdown>(50);
   private readonly disposables: vscode.Disposable[] = [];
+  private readonly onDidActiveDocumentChangeEmitter = new vscode.EventEmitter<string | undefined>();
+  public readonly onDidActiveDocumentChange = this.onDidActiveDocumentChangeEmitter.event;
+
+  public getActiveDocumentUri(): string | undefined {
+    return this.currentDocumentUri;
+  }
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -47,6 +59,23 @@ export class ReaderPanelProvider implements vscode.Disposable {
           type: 'workspace:filesUpdated',
           files: this.toDtos(files),
         });
+
+        // Automatically update currently active document if still exists in workspace
+        if (this.currentDocumentUri && this.panel && this.isWebviewReady) {
+          const stillExists = files.some((f) =>
+            areUrisEqual(f.uri, this.currentDocumentUri)
+          );
+          if (stillExists) {
+            void this.openDocument(this.currentDocumentUri, undefined, undefined, true);
+          } else {
+            // Document was deleted or moved from workspace
+            this.postMessage({
+              type: 'document:error',
+              code: 'FileNotFound',
+              message: 'The currently open document was deleted or moved from the workspace.',
+            });
+          }
+        }
       })
     );
   }
@@ -65,14 +94,23 @@ export class ReaderPanelProvider implements vscode.Disposable {
     }));
   }
 
-  openOrFocus(initialDocumentUri?: string): void {
+  openOrFocus(initialDocumentUri?: string, anchor?: string, baseUri?: string): void {
     if (this.panel) {
       this.panel.reveal(vscode.ViewColumn.Active);
       if (initialDocumentUri) {
-        void this.openDocument(initialDocumentUri);
+        if (this.isWebviewReady) {
+          void this.openDocument(initialDocumentUri, baseUri, anchor);
+        } else {
+          this.pendingInitialDocument = { uri: initialDocumentUri, anchor, baseUri };
+        }
       }
       return;
     }
+
+    this.isWebviewReady = false;
+    this.pendingInitialDocument = initialDocumentUri
+      ? { uri: initialDocumentUri, anchor, baseUri }
+      : undefined;
 
     const webviewDistUri = vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview');
     const workspaceRoots = this.adapter
@@ -96,6 +134,8 @@ export class ReaderPanelProvider implements vscode.Disposable {
     panel.onDidDispose(
       () => {
         this.panel = undefined;
+        this.isWebviewReady = false;
+        this.pendingInitialDocument = undefined;
       },
       null,
       this.disposables
@@ -103,7 +143,7 @@ export class ReaderPanelProvider implements vscode.Disposable {
 
     panel.webview.onDidReceiveMessage(
       (raw: unknown) => {
-        void this.handleMessage(raw, initialDocumentUri);
+        void this.handleMessage(raw);
       },
       null,
       this.disposables
@@ -117,23 +157,50 @@ export class ReaderPanelProvider implements vscode.Disposable {
     void this.panel.webview.postMessage(message);
   }
 
-  private getSettings(): ExtensionSettings {
+  public getSettings(): ExtensionSettings {
     const stored = this.adapter.getState<unknown>(SETTINGS_STATE_KEY, DEFAULT_SETTINGS);
     const parsed = ExtensionSettingsSchema.safeParse(stored);
     return parsed.success ? parsed.data : DEFAULT_SETTINGS;
   }
 
-  private getFavorites(): string[] {
+  public async updateSettings(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
+    const next: ExtensionSettings = {
+      ...this.getSettings(),
+      ...patch,
+    };
+    await this.adapter.setState(SETTINGS_STATE_KEY, next);
+    this.postMessage({
+      type: 'settings:updated',
+      settings: next,
+    });
+    return next;
+  }
+
+  public getFavorites(): string[] {
     const raw = this.adapter.getState<unknown>(FAVORITES_STATE_KEY, []);
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
   }
 
-  private getRecents(): string[] {
+  public async toggleFavorite(uri: string): Promise<string[]> {
+    const current = this.getFavorites();
+    const next = current.includes(uri)
+      ? current.filter((u) => u !== uri)
+      : [...current, uri];
+    await this.adapter.setState(FAVORITES_STATE_KEY, next);
+    this.postMessage({
+      type: 'state:userListsUpdated',
+      favorites: next,
+      recentUris: this.getRecents(),
+    });
+    return next;
+  }
+
+  public getRecents(): string[] {
     const raw = this.adapter.getState<unknown>(RECENTS_STATE_KEY, []);
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
   }
 
-  private async recordRecent(uri: string): Promise<void> {
+  public async recordRecent(uri: string): Promise<void> {
     const next = [uri, ...this.getRecents().filter((u) => u !== uri)].slice(0, MAX_RECENTS);
     await this.adapter.setState(RECENTS_STATE_KEY, next);
     this.postMessage({
@@ -143,7 +210,7 @@ export class ReaderPanelProvider implements vscode.Disposable {
     });
   }
 
-  private async handleMessage(raw: unknown, initialDocumentUri?: string): Promise<void> {
+  private async handleMessage(raw: unknown): Promise<void> {
     const msg = parseWebviewMessage(raw);
     if (!msg) {
       return;
@@ -151,9 +218,16 @@ export class ReaderPanelProvider implements vscode.Disposable {
 
     switch (msg.type) {
       case 'app:ready': {
+        this.isWebviewReady = true;
         const capabilities = this.adapter.getCapabilities();
         const folders = this.adapter.getWorkspaceFolders();
         const files = await this.discovery.refresh();
+
+        const targetToOpen = this.pendingInitialDocument;
+        this.pendingInitialDocument = undefined;
+
+        const hasInitialTarget = Boolean(targetToOpen || this.currentDocumentUri);
+
         this.postMessage({
           type: 'host:initialized',
           workspace: {
@@ -166,22 +240,23 @@ export class ReaderPanelProvider implements vscode.Disposable {
           files: this.toDtos(files),
           favorites: this.getFavorites(),
           recentUris: this.getRecents(),
+          hasInitialTarget,
+          activeDocumentUri: targetToOpen
+            ? targetToOpen.uri
+            : this.currentDocumentUri,
         });
-        if (initialDocumentUri) {
-          void this.openDocument(initialDocumentUri);
+
+        if (targetToOpen) {
+          void this.openDocument(
+            targetToOpen.uri,
+            targetToOpen.baseUri,
+            targetToOpen.anchor
+          );
         }
         break;
       }
       case 'state:updateSettings': {
-        const next: ExtensionSettings = {
-          ...this.getSettings(),
-          ...msg.settings,
-        };
-        await this.adapter.setState(SETTINGS_STATE_KEY, next);
-        this.postMessage({
-          type: 'settings:updated',
-          settings: next,
-        });
+        await this.updateSettings(msg.settings);
         break;
       }
       case 'link:openExternal': {
@@ -190,40 +265,50 @@ export class ReaderPanelProvider implements vscode.Disposable {
         break;
       }
       case 'document:open': {
-        await this.openDocument(msg.uri, msg.baseUri, msg.anchor, false);
+        await this.openDocument(
+          msg.uri,
+          msg.baseUri,
+          msg.anchor,
+          false,
+          msg.requestId
+        );
         break;
       }
       case 'document:refresh': {
         if (this.currentDocumentUri) {
-          await this.openDocument(this.currentDocumentUri, undefined, undefined, true);
+          await this.openDocument(
+            this.currentDocumentUri,
+            undefined,
+            undefined,
+            true
+          );
         }
         break;
       }
       case 'document:openInEditor': {
         const validated = this.validateUriToFsPath(msg.uri);
         if (validated) {
-          await this.adapter.openFileInEditor(vscode.Uri.file(validated).toString());
+          await this.adapter.openFileInEditor(
+            vscode.Uri.file(validated).toString()
+          );
         }
         break;
       }
       case 'document:revealInExplorer': {
         const validated = this.validateUriToFsPath(msg.uri);
         if (validated) {
-          await this.adapter.revealInExplorer(vscode.Uri.file(validated).toString());
+          await this.adapter.revealInExplorer(
+            vscode.Uri.file(validated).toString()
+          );
         }
         break;
       }
       case 'state:toggleFavorite': {
-        const current = this.getFavorites();
-        const next = current.includes(msg.uri)
-          ? current.filter((u) => u !== msg.uri)
-          : [...current, msg.uri];
-        await this.adapter.setState(FAVORITES_STATE_KEY, next);
-        this.postMessage({
-          type: 'state:userListsUpdated',
-          favorites: next,
-          recentUris: this.getRecents(),
-        });
+        await this.toggleFavorite(msg.uri);
+        break;
+      }
+      case 'navigation:openSettings': {
+        this.postMessage({ type: 'navigation:trigger', target: 'settings' });
         break;
       }
       case 'search:content': {
@@ -261,15 +346,19 @@ export class ReaderPanelProvider implements vscode.Disposable {
     }
   }
 
-  private async openDocument(
+  public async openDocument(
     uriOrRelative: string,
     baseUri?: string,
     anchor?: string,
-    forceRefresh: boolean = false
+    forceRefresh: boolean = false,
+    clientRequestId?: number
   ): Promise<void> {
     if (!this.panel) {
       return;
     }
+
+    const reqId = clientRequestId ?? ++this.currentRequestId;
+    this.currentRequestId = reqId;
 
     try {
       let targetFsPath: string;
@@ -306,14 +395,24 @@ export class ReaderPanelProvider implements vscode.Disposable {
         },
       });
 
+      // Discard stale response if a newer document open request has occurred
+      if (reqId !== this.currentRequestId) {
+        return;
+      }
+
       this.currentDocumentUri = doc.uri;
-      this.postMessage({ type: 'document:loaded', document: doc });
+      this.postMessage({ type: 'document:loaded', document: doc, requestId: reqId });
+      this.onDidActiveDocumentChangeEmitter.fire(doc.uri);
       await this.recordRecent(doc.uri);
     } catch (err) {
+      if (reqId !== this.currentRequestId) {
+        return;
+      }
       this.postMessage({
         type: 'document:error',
         code: err instanceof Error ? err.name : 'DocumentLoadError',
         message: err instanceof Error ? err.message : 'Unable to load document.',
+        requestId: reqId,
       });
     }
   }
@@ -339,7 +438,10 @@ export class ReaderPanelProvider implements vscode.Disposable {
   <link rel="stylesheet" href="${styleUri.toString()}" />
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root" data-view-type="reader"></div>
+  <script nonce="${nonce}">
+    window.__AGENTSTACK_VIEW_TYPE__ = 'reader';
+  </script>
   <script nonce="${nonce}" type="module" src="${scriptUri.toString()}"></script>
 </body>
 </html>`;
@@ -347,6 +449,7 @@ export class ReaderPanelProvider implements vscode.Disposable {
 
   dispose(): void {
     this.panel?.dispose();
+    this.onDidActiveDocumentChangeEmitter.dispose();
     while (this.disposables.length > 0) {
       this.disposables.pop()?.dispose();
     }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0] - 2026-11-30
+
+### Complete Feature Restoration, Sidebar Redesign & Markdown Enhancement
+- **Native Activity Bar & Sidebar Integration**: Restored the native AgentStack Activity Bar icon and contributed a dedicated `WebviewViewProvider` (`aiDocViewer.sidebarView`) housing the Documentation Explorer, Favorites, Recent Documents, and Document Search directly in the native editor sidebar.
+- **Streamlined Reader Workspace**: Decoupled the main Markdown reader tab from embedded sidebars, maximizing reading canvas width while synchronizing seamlessly with the native sidebar.
+- **Rapid Document Switching Hardening**: Implemented asynchronous request sequencing (`currentRequestId`) and canonical URI normalization (`areUrisEqual`) to eliminate race conditions during rapid document switching.
+- **Advanced Diagram & Chart Engine**: Extended Mermaid 12.3 support across flowcharts, sequence diagrams, class diagrams, ER diagrams, state diagrams, Gantt charts, pie charts, git graphs, and mindmaps, with interactive controls (pan, zoom, fit, fullscreen, SVG export) and safe fallback blocks for external diagram formats.
+- **Advanced Typography & Font Family Controls**: Added comprehensive typography settings in AgentStack Settings with 10 body fonts, 8 heading fonts, 7 code fonts, 3 heading scale presets, code font sizing, line height controls, and a live preview card.
+- **UI/UX & Accessibility Polish**: Added active document left accent indicators, accessible keyboard section headers, table hover highlighting, and full WCAG AA/AAA compliant color contrast across all 8 built-in themes.
+- **Security & Quality Hardening**: Verified strict Content Security Policy (`default-src 'none'`, `script-src 'nonce-...'`, `connect-src 'none'`), HTML/SVG sanitization, IPC bounds checking, and symlink path guard protection.
+
 ## [0.2.1] - 2026-11-30
 
 ### Phase 4: UI/UX Refinement

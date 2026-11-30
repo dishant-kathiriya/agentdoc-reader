@@ -60,6 +60,16 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   xml: 'markup',
   ps1: 'powershell',
   dockerfile: 'docker',
+  mmd: 'mermaid',
+  'mermaid-diagram': 'mermaid',
+};
+
+const EXTERNAL_DIAGRAM_TYPES: Record<string, string> = {
+  plantuml: 'PlantUML',
+  puml: 'PlantUML',
+  uml: 'PlantUML',
+  dot: 'Graphviz',
+  graphviz: 'Graphviz',
 };
 
 const CALLOUT_TYPES = ['note', 'tip', 'important', 'warning', 'caution'] as const;
@@ -183,6 +193,12 @@ export function renderMarkdownDocument(source: string): RenderedMarkdown {
       hasMermaid = true;
       const encoded = escapeHtmlAttr(code);
       return `<div class="mermaid-block" data-mermaid-source="${encoded}"><pre class="mermaid-source"><code>${escapeHtmlText(code)}</code></pre></div>\n`;
+    }
+
+    if (EXTERNAL_DIAGRAM_TYPES[langLower] || EXTERNAL_DIAGRAM_TYPES[resolvedLang]) {
+      const diagramName = EXTERNAL_DIAGRAM_TYPES[langLower] ?? EXTERNAL_DIAGRAM_TYPES[resolvedLang] ?? 'Diagram';
+      const langAttr = escapeHtmlAttr(resolvedLang || langLower);
+      return `<div class="external-diagram-block" data-diagram-type="${escapeHtmlAttr(diagramName)}"><div class="diagram-notice"><span class="diagram-notice-icon">📐</span><span class="diagram-notice-text">${escapeHtmlText(diagramName)} Diagram</span></div><div class="code-block-wrapper" data-language="${langAttr}"><pre class="language-${langAttr}"><code>${escapeHtmlText(code)}</code></pre></div></div>\n`;
     }
 
     const grammar = resolvedLang ? Prism.languages[resolvedLang] : undefined;

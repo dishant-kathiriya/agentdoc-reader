@@ -2,7 +2,7 @@
   "name": "agentdoc-reader",
   "displayName": "AgentStack Reader",
   "description": "Explore, read, and organize AI agent instructions and developer documentation directly in your editor.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "dishant-kathiriya",
   "license": "MIT",
   "repository": {
@@ -19,11 +19,30 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
+    "onView:aiDocViewer.sidebarView",
     "onCommand:aiDocViewer.openReader",
     "onCommand:aiDocViewer.openCurrentInReader",
     "onCommand:aiDocViewer.openSettings"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiDocViewer",
+          "title": "AgentStack",
+          "icon": "resources/activitybar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aiDocViewer": [
+        {
+          "id": "aiDocViewer.sidebarView",
+          "name": "Documentation Explorer",
+          "type": "webview"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "aiDocViewer.openReader",
@@ -57,6 +76,18 @@
           "command": "aiDocViewer.openCurrentInReader",
           "group": "navigation",
           "when": "resourceLangId == markdown || resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdc || resourceFilename == .cursorrules || resourceFilename == .windsurfrules || resourceFilename == .clinerules"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aiDocViewer.refresh",
+          "when": "view == aiDocViewer.sidebarView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aiDocViewer.openSettings",
+          "when": "view == aiDocViewer.sidebarView",
+          "group": "navigation@2"
         }
       ]
     },

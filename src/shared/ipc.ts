@@ -1,4 +1,16 @@
 import { z } from 'zod';
+import {
+  BodyFontIdSchema,
+  HeadingFontIdSchema,
+  CodeFontIdSchema,
+  HeadingScaleSchema,
+  type BodyFontId,
+  type HeadingFontId,
+  type CodeFontId,
+  type HeadingScale,
+} from './typography';
+
+export * from './typography';
 
 export const THEME_IDS = [
   'graphite-dark',
@@ -36,6 +48,12 @@ export const ExtensionSettingsSchema = z.object({
   showCodeLineNumbers: z.boolean().default(false),
   sidebarWidthPx: z.number().int().min(200).max(450).default(260),
   infoPanelWidthPx: z.number().int().min(220).max(450).default(270),
+  bodyFont: BodyFontIdSchema.default('system'),
+  headingFont: HeadingFontIdSchema.default('system'),
+  codeFont: CodeFontIdSchema.default('jetbrains-mono'),
+  headingScale: HeadingScaleSchema.default('normal'),
+  codeFontSizePx: z.number().int().min(11).max(20).default(13),
+  codeLineHeight: z.number().min(1.2).max(2.0).default(1.45),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
 
@@ -54,6 +72,12 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   showCodeLineNumbers: false,
   sidebarWidthPx: 260,
   infoPanelWidthPx: 270,
+  bodyFont: 'system',
+  headingFont: 'system',
+  codeFont: 'jetbrains-mono',
+  headingScale: 'normal',
+  codeFontSizePx: 13,
+  codeLineHeight: 1.45,
 };
 
 export const WebviewToHostMessageSchema = z.discriminatedUnion('type', [
@@ -65,6 +89,7 @@ export const WebviewToHostMessageSchema = z.discriminatedUnion('type', [
     uri: z.string().min(1).max(MAX_URI_LENGTH),
     baseUri: z.string().min(1).max(MAX_URI_LENGTH).optional(),
     anchor: z.string().max(MAX_ANCHOR_LENGTH).optional(),
+    requestId: z.number().int().optional(),
   }),
   z.object({
     type: z.literal('document:refresh'),
@@ -92,6 +117,9 @@ export const WebviewToHostMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('state:updateSettings'),
     settings: ExtensionSettingsSchema.partial(),
+  }),
+  z.object({
+    type: z.literal('navigation:openSettings'),
   }),
 ]);
 
@@ -214,6 +242,8 @@ export const HostToWebviewMessageSchema = z.discriminatedUnion('type', [
     files: z.array(DiscoveredFileSchema),
     favorites: z.array(z.string()),
     recentUris: z.array(z.string()),
+    hasInitialTarget: z.boolean().optional(),
+    activeDocumentUri: z.string().optional(),
   }),
   z.object({
     type: z.literal('workspace:filesUpdated'),
@@ -222,6 +252,11 @@ export const HostToWebviewMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('document:loaded'),
     document: LoadedDocumentSchema,
+    requestId: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('document:activeChanged'),
+    uri: z.string().optional(),
   }),
   z.object({
     type: z.literal('search:results'),
@@ -241,6 +276,7 @@ export const HostToWebviewMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('document:error'),
     code: z.string(),
     message: z.string(),
+    requestId: z.number().int().optional(),
   }),
   z.object({
     type: z.literal('navigation:trigger'),
@@ -249,6 +285,19 @@ export const HostToWebviewMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export type HostToWebviewMessage = z.infer<typeof HostToWebviewMessageSchema>;
+
+export function areUrisEqual(uriA?: string | null, uriB?: string | null): boolean {
+  if (!uriA || !uriB) return false;
+  if (uriA === uriB) return true;
+  const norm = (s: string) => {
+    try {
+      return decodeURIComponent(s).replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
+    } catch {
+      return s.replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
+    }
+  };
+  return norm(uriA) === norm(uriB);
+}
 
 export function parseWebviewMessage(raw: unknown): WebviewToHostMessage | null {
   const result = WebviewToHostMessageSchema.safeParse(raw);

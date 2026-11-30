@@ -22,6 +22,8 @@
     "tests/unit/mermaidRenderer.test.ts",
     "tests/unit/themes.test.ts",
     "tests/unit/qaPhase1Phase2.test.ts",
-    "tests/unit/qaPhase3.test.ts"
+    "tests/unit/qaPhase3.test.ts",
+    "tests/unit/phase4Diagrams.test.ts",
+    "tests/unit/phase6UIAudit.test.ts"
   ]
 }

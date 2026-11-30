@@ -18,6 +18,15 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const SUPPORTED_IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+]);
+
 export function resolveWorkspaceImagesInHtml(
   html: string,
   docDir: string,
@@ -31,17 +40,39 @@ export function resolveWorkspaceImagesInHtml(
     }
 
     const decodedSrc = decodeURIComponent(trimmed.split('?')[0]?.split('#')[0] ?? trimmed);
-    const candidatePath = path.resolve(docDir, decodedSrc);
+    const candidates: string[] = [];
 
-    try {
-      const validated = validateWorkspacePath(candidatePath, workspaceRoots, {
-        requireExists: true,
-      });
-      const webviewSrc = toWebviewUri(validated.canonicalPath);
-      return `<img ${pre}src="${escapeHtml(webviewSrc)}"${post}>`;
-    } catch {
-      return `<span class="missing-image" title="Missing or blocked workspace image">[Image unavailable: ${escapeHtml(trimmed)}]</span>`;
+    // 1. Root-relative paths (/images/...) resolved against each workspace root
+    if (decodedSrc.startsWith('/') || decodedSrc.startsWith('\\')) {
+      const stripped = decodedSrc.replace(/^[/\\]+/, '');
+      for (const root of workspaceRoots) {
+        candidates.push(path.resolve(root, stripped));
+      }
+    } else {
+      // 2. Document-relative path
+      candidates.push(path.resolve(docDir, decodedSrc));
+      // 3. Fallback: also check workspace roots for root-relative paths written without leading slash
+      for (const root of workspaceRoots) {
+        candidates.push(path.resolve(root, decodedSrc));
+      }
     }
+
+    for (const candidate of candidates) {
+      try {
+        const validated = validateWorkspacePath(candidate, workspaceRoots, {
+          requireExists: true,
+        });
+        const ext = path.extname(validated.canonicalPath).toLowerCase();
+        if (SUPPORTED_IMAGE_EXTENSIONS.has(ext)) {
+          const webviewSrc = toWebviewUri(validated.canonicalPath);
+          return `<img ${pre}src="${escapeHtml(webviewSrc)}"${post}>`;
+        }
+      } catch {
+        // Continue checking other candidates
+      }
+    }
+
+    return `<span class="missing-image" title="Missing or blocked workspace image">[Image unavailable: ${escapeHtml(trimmed)}]</span>`;
   });
 }
 

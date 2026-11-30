@@ -11,6 +11,7 @@ export interface RenderMermaidOptions {
   signal?: AbortSignal;
   onFullscreen?: (svg: string, source: string) => void;
   loadMermaid?: () => Promise<MermaidApi>;
+  fontFamily?: string;
 }
 
 let diagramCounter = 0;
@@ -296,7 +297,10 @@ export async function renderMermaidBlocks(
     flowchart: { htmlLabels: false },
     class: { htmlLabels: false },
     state: { htmlLabels: false },
-    themeVariables: config.themeVariables,
+    themeVariables: {
+      ...config.themeVariables,
+      ...(options.fontFamily ? { fontFamily: options.fontFamily } : {}),
+    },
   });
 
   let idx = 0;
@@ -323,6 +327,14 @@ export async function renderMermaidBlocks(
     } catch (err) {
       if (options.signal?.aborted) {
         return;
+      }
+      // Remove any stray error elements created in document.body by Mermaid
+      const doc = typeof window !== 'undefined' ? window.document : undefined;
+      const strayErr = typeof doc?.getElementById === 'function'
+        ? (doc.getElementById(`d${renderId}`) ?? doc.getElementById(renderId))
+        : null;
+      if (strayErr && typeof (strayErr as { remove?: () => void }).remove === 'function') {
+        (strayErr as { remove: () => void }).remove();
       }
       const msg = err instanceof Error ? err.message : 'Invalid Mermaid syntax';
       renderFallback(block, source, `Mermaid diagram error: ${msg}`);

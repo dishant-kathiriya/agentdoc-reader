@@ -70,6 +70,17 @@ vi.mock('vscode', () => ({
     getConfiguration: getConfigurationMock,
     onDidChangeConfiguration: vi.fn().mockReturnValue({ dispose: vi.fn() }),
   },
+  EventEmitter: class {
+    private listeners: ((e: unknown) => void)[] = [];
+    event = (listener: (e: unknown) => void) => {
+      this.listeners.push(listener);
+      return { dispose: () => {} };
+    };
+    fire = (data: unknown) => {
+      this.listeners.forEach((l) => l(data));
+    };
+    dispose = () => {};
+  },
 }));
 
 import * as vscode from 'vscode';

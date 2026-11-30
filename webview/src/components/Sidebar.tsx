@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { DiscoveredFileDto, DocumentCategory } from '../../../src/shared/ipc';
+import { areUrisEqual } from '../../../src/shared/ipc';
 import { t } from '../i18n';
 
 type FilterTab = 'all' | DocumentCategory | 'recent' | 'favorites';
@@ -94,7 +95,7 @@ export function Sidebar({
   }
 
   const renderFileItem = (file: DiscoveredFileDto) => {
-    const isActive = activeUri === file.uri;
+    const isActive = areUrisEqual(activeUri, file.uri);
     const isFav = favoriteSet.has(file.uri);
     const icon = getFileIcon(file.category, file.fileName);
 
@@ -141,11 +142,15 @@ export function Sidebar({
     );
   };
 
+  const styleObj: React.CSSProperties = widthPx > 0
+    ? { width: `${widthPx}px` }
+    : { width: '100%', height: '100%', flex: '1 1 auto' };
+
   return (
     <aside
       className="reader-sidebar"
       aria-label="Document navigation"
-      style={{ width: `${widthPx}px` }}
+      style={styleObj}
     >
       <div className="sidebar-header">
         <span className="sidebar-project-name" title={workspaceNames.join(', ')}>
@@ -211,7 +216,11 @@ export function Sidebar({
         {query || tab !== 'all' ? (
           <ul className="sidebar-file-list">
             {filtered.length === 0 ? (
-              <li className="sidebar-empty-state">No matching documents.</li>
+              <li className="sidebar-empty-state">
+                <div className="sidebar-empty-icon">🔍</div>
+                <div className="sidebar-empty-title">No matching documents</div>
+                <div className="sidebar-empty-hint">Try clearing your search query or switching tabs.</div>
+              </li>
             ) : (
               filtered.map((file) => renderFileItem(file))
             )}
@@ -223,7 +232,16 @@ export function Sidebar({
               <section className="sidebar-section">
                 <header
                   className="sidebar-section-header"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isFavoritesOpen}
                   onClick={() => setIsFavoritesOpen((v) => !v)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setIsFavoritesOpen((v) => !v);
+                    }
+                  }}
                 >
                   <span className="section-arrow">{isFavoritesOpen ? '▼' : '▶'}</span>
                   <span className="section-title">Favorites ({favoriteFiles.length})</span>
@@ -240,7 +258,16 @@ export function Sidebar({
               <section className="sidebar-section">
                 <header
                   className="sidebar-section-header"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isRecentOpen}
                   onClick={() => setIsRecentOpen((v) => !v)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setIsRecentOpen((v) => !v);
+                    }
+                  }}
                 >
                   <span className="section-arrow">{isRecentOpen ? '▼' : '▶'}</span>
                   <span className="section-title">Recent ({recentFiles.length})</span>
@@ -256,14 +283,31 @@ export function Sidebar({
             <section className="sidebar-section">
               <header
                 className="sidebar-section-header"
+                role="button"
+                tabIndex={0}
+                aria-expanded={isAllOpen}
                 onClick={() => setIsAllOpen((v) => !v)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setIsAllOpen((v) => !v);
+                  }
+                }}
               >
                 <span className="section-arrow">{isAllOpen ? '▼' : '▶'}</span>
                 <span className="section-title">Workspace Documents ({files.length})</span>
               </header>
               {isAllOpen && (
                 <ul className="sidebar-file-list">
-                  {files.map((file) => renderFileItem(file))}
+                  {files.length === 0 ? (
+                    <li className="sidebar-empty-state">
+                      <div className="sidebar-empty-icon">📁</div>
+                      <div className="sidebar-empty-title">No markdown files</div>
+                      <div className="sidebar-empty-hint">Add .md files to workspace to view them here</div>
+                    </li>
+                  ) : (
+                    files.map((file) => renderFileItem(file))
+                  )}
                 </ul>
               )}
             </section>

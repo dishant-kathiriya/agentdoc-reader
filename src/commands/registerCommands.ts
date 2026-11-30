@@ -42,7 +42,7 @@ export function registerCommands(
         return null;
       }
 
-      return candidateUri.toString();
+      return vscode.Uri.file(validated.canonicalPath).toString();
     } catch {
       void vscode.window.showErrorMessage(
         'Selected file is outside the current workspace or cannot be accessed.'

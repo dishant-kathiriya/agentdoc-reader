@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { renderMermaidBlocks } from '../services/mermaidRenderer';
 import { THEME_LIST } from '../themes/themes';
 import { MermaidDiagramModal } from './MermaidDiagramModal';
+import { BODY_FONT_STACKS, type BodyFontId } from '../../../src/shared/ipc';
 
 const SOURCE_CHUNK = 150;
 
@@ -109,6 +110,7 @@ interface DocumentWorkspaceProps {
   activeHeadingId: string | null;
   onActiveHeadingChange: (id: string | null) => void;
   enableMermaid: boolean;
+  bodyFont?: BodyFontId;
   showCodeLineNumbers: boolean;
   fontSizePx: number;
   readingWidthCh: number;
@@ -143,6 +145,7 @@ export function DocumentWorkspace({
   activeHeadingId,
   onActiveHeadingChange,
   enableMermaid,
+  bodyFont,
   showCodeLineNumbers,
   fontSizePx,
   readingWidthCh,
@@ -430,14 +433,16 @@ export function DocumentWorkspace({
       return;
     }
     const controller = new AbortController();
+    const fontStack = bodyFont ? BODY_FONT_STACKS[bodyFont] : undefined;
     void renderMermaidBlocks(root, themeId, {
       signal: controller.signal,
+      fontFamily: fontStack,
       onFullscreen: (svg, source) => setFullscreenDiagram({ svg, source }),
     });
     return () => {
       controller.abort();
     };
-  }, [sanitizedHtml, mode, doc?.hasMermaid, themeId, enableMermaid]);
+  }, [sanitizedHtml, mode, doc?.hasMermaid, themeId, enableMermaid, bodyFont]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -523,14 +528,16 @@ export function DocumentWorkspace({
       <section className="doc-workspace">
         <header className="workspace-topbar">
           <div className="topbar-left">
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onToggleSidebar}
-              aria-label={t('sidebar.collapse')}
-            >
-              {isSidebarOpen ? '⟨' : '⟩'}
-            </button>
+            {isSidebarOpen && onToggleSidebar ? (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onToggleSidebar}
+                aria-label={t('sidebar.collapse')}
+              >
+                ⟨
+              </button>
+            ) : null}
             <span className="workspace-empty-title">AgentStack Reader</span>
           </div>
           <button type="button" className="action-btn" onClick={onOpenQuickSwitcher}>
@@ -568,15 +575,17 @@ export function DocumentWorkspace({
     <section className="doc-workspace">
       <header className="workspace-topbar">
         <div className="topbar-left">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onToggleSidebar}
-            aria-label={t('sidebar.collapse')}
-            title={t('sidebar.collapse')}
-          >
-            {isSidebarOpen ? '⟨' : '⟩'}
-          </button>
+          {isSidebarOpen && onToggleSidebar ? (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onToggleSidebar}
+              aria-label={t('sidebar.collapse')}
+              title={t('sidebar.collapse')}
+            >
+              ⟨
+            </button>
+          ) : null}
           <button
             type="button"
             className="icon-btn"

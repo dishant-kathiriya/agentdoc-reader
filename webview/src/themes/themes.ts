@@ -462,6 +462,7 @@ export interface MermaidThemeConfig {
     signalTextColor: string;
     labelTextColor: string;
     textColor: string;
+    fontFamily?: string;
   };
 }
 
