@@ -250,8 +250,44 @@ function attachInteractiveDiagram(
 }
 
 async function defaultLoadMermaid(): Promise<MermaidApi> {
-  const mod = await import('mermaid');
-  return mod.default as unknown as MermaidApi;
+  const mod = (await import('mermaid')) as unknown as {
+    default?: MermaidApi;
+  } & Partial<MermaidApi>;
+  const api = mod?.default ?? (mod as MermaidApi);
+  if (!api || typeof api.initialize !== 'function' || typeof api.render !== 'function') {
+    throw new Error('Mermaid API failed to expose initialize/render.');
+  }
+  return api;
+}
+
+function decodeBase64Utf8(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function extractMermaidSource(block: HTMLElement): string | null {
+  const b64 = block.getAttribute('data-mermaid-b64');
+  if (b64) {
+    try {
+      const decoded = decodeBase64Utf8(b64);
+      if (decoded.trim()) return decoded;
+    } catch {
+      // Fall back to other attributes
+    }
+  }
+  const attr = block.getAttribute('data-mermaid-source');
+  if (attr && attr.trim()) {
+    return attr;
+  }
+  const codeEl = typeof block.querySelector === 'function'
+    ? block.querySelector('pre.mermaid-source code')
+    : null;
+  const text = codeEl?.textContent ?? null;
+  return text && text.trim() ? text : null;
 }
 
 export async function renderMermaidBlocks(
@@ -260,7 +296,7 @@ export async function renderMermaidBlocks(
   options: RenderMermaidOptions = {}
 ): Promise<void> {
   const blocks = Array.from(
-    container.querySelectorAll<HTMLElement>('.mermaid-block[data-mermaid-source]')
+    container.querySelectorAll<HTMLElement>('.mermaid-block')
   );
   if (blocks.length === 0 || options.signal?.aborted) {
     return;
@@ -277,7 +313,7 @@ export async function renderMermaidBlocks(
     const msg =
       err instanceof Error ? err.message : 'Unable to load Mermaid diagram engine.';
     for (const block of blocks) {
-      const source = block.getAttribute('data-mermaid-source') ?? '';
+      const source = extractMermaidSource(block) ?? '';
       renderFallback(block, source, `Mermaid engine failed to load: ${msg}`);
     }
     return;
@@ -288,27 +324,40 @@ export async function renderMermaidBlocks(
   }
 
   const config = getMermaidThemeConfig(themeId);
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: config.securityLevel,
-    theme: config.theme,
-    darkMode: config.darkMode,
-    htmlLabels: false,
-    flowchart: { htmlLabels: false },
-    class: { htmlLabels: false },
-    state: { htmlLabels: false },
-    themeVariables: {
-      ...config.themeVariables,
-      ...(options.fontFamily ? { fontFamily: options.fontFamily } : {}),
-    },
-  });
+  try {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: config.securityLevel,
+      theme: config.theme,
+      darkMode: config.darkMode,
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+      class: { htmlLabels: false },
+      state: { htmlLabels: false },
+      themeVariables: {
+        ...config.themeVariables,
+        ...(options.fontFamily ? { fontFamily: options.fontFamily } : {}),
+      },
+    });
+  } catch (err) {
+    if (options.signal?.aborted) {
+      return;
+    }
+    const msg =
+      err instanceof Error ? err.message : 'Unable to initialize Mermaid diagram engine.';
+    for (const block of blocks) {
+      const source = extractMermaidSource(block) ?? '';
+      renderFallback(block, source, `Mermaid initialization failed: ${msg}`);
+    }
+    return;
+  }
 
   let idx = 0;
   for (const block of blocks) {
     if (options.signal?.aborted) {
       return;
     }
-    const source = block.getAttribute('data-mermaid-source');
+    const source = extractMermaidSource(block);
     if (!source) {
       continue;
     }

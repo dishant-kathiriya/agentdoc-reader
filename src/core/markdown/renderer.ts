@@ -184,15 +184,16 @@ export function renderMarkdownDocument(source: string): RenderedMarkdown {
     if (!token) {
       return '';
     }
-    const rawInfo = token.info.trim().split(/\s+/)[0] ?? '';
-    const langLower = rawInfo.toLowerCase();
+    const rawInfo = token.info.trim().split(/[\s,]+/)[0] ?? '';
+    const langLower = rawInfo.replace(/^\{+|\}+$/g, '').toLowerCase();
     const resolvedLang = LANGUAGE_ALIASES[langLower] ?? langLower;
     const code = token.content;
 
     if (resolvedLang === 'mermaid') {
       hasMermaid = true;
       const encoded = escapeHtmlAttr(code);
-      return `<div class="mermaid-block" data-mermaid-source="${encoded}"><pre class="mermaid-source"><code>${escapeHtmlText(code)}</code></pre></div>\n`;
+      const b64 = Buffer.from(code, 'utf8').toString('base64');
+      return `<div class="mermaid-block" data-mermaid-b64="${b64}" data-mermaid-source="${encoded}"><pre class="mermaid-source"><code>${escapeHtmlText(code)}</code></pre></div>\n`;
     }
 
     if (EXTERNAL_DIAGRAM_TYPES[langLower] || EXTERNAL_DIAGRAM_TYPES[resolvedLang]) {

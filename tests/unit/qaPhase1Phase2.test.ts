@@ -183,8 +183,8 @@ describe('QA Suite 2: Security & Sanitization Regressions', () => {
 });
 
 describe('QA Suite 3: Theme Configuration & Mermaid Variables', () => {
-  it('guarantees all 8 built-in themes provide valid theme configurations and color tokens', () => {
-    expect(THEME_LIST).toHaveLength(8);
+  it('guarantees all 10 built-in themes provide valid theme configurations and color tokens', () => {
+    expect(THEME_LIST).toHaveLength(10);
     for (const theme of THEME_LIST) {
       const config = getMermaidThemeConfig(theme.id);
       expect(config.theme).toBeDefined();

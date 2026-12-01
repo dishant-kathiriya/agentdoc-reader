@@ -337,6 +337,13 @@ export function App() {
             fontSizePx={settings.fontSizePx}
             readingWidthCh={settings.readingWidthCh}
             lineHeight={settings.lineHeight}
+            textAlign={settings.textAlign}
+            readingBold={settings.readingBold}
+            readingItalic={settings.readingItalic}
+            readingUnderline={settings.readingUnderline}
+            readingStrikethrough={settings.readingStrikethrough}
+            customTextColor={settings.customTextColor}
+            customHighlightColor={settings.customHighlightColor}
             onSelectTheme={(theme) => updateSettings({ theme })}
             onUpdateSettings={updateSettings}
             hasFiles={files.length > 0}

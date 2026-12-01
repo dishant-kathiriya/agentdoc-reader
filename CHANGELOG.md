@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0] - 2026-12-01
+
+### Mermaid Reliability, Advanced Typography & Theme Expansion
+- **Mermaid Rendering Fix**: Resolved a DOMPurify attribute-stripping bug (`<-->` operators in Mermaid source) by emitting UTF-8 Base64 `data-mermaid-b64` alongside `data-mermaid-source`, adding `extractMermaidSource()` fallback priority, wrapping `mermaid.initialize()` safely, adding `<meta property="csp-nonce">` for Vite dynamic chunk preloading, and expanding Mermaid viewport SVG scaling to fill container width cleanly.
+- **Expanded Font Family Library**: Expanded to 23 local-first font options organized into System Fonts, Sans Serif, Serif, and Monospace (`Inter`, `Segoe UI`, `Arial`, `Roboto`, `Open Sans`, `Lato`, `Source Sans 3`, `Verdana`, `Tahoma`, `Trebuchet MS`, `Georgia`, `Merriweather`, `Cambria`, `Palatino`, `Garamond`, `JetBrains Mono`, `Fira Code`, `Cascadia Code`, `Consolas`, `Monaco`, `Courier New`, `Monospace`) with inline live font previews and a Font Library browser.
+- **Microsoft Word-Inspired Formatting Toolbar**: Added a toggleable `¶ Format` toolbar in Preview mode with font family, font size (`10–32px`), Bold, Italic, Underline, Strikethrough, alignment (`Left`, `Center`, `Right`, `Justify`), text color, highlight color, line spacing (`1.2×–2.4×`), and Reset — supporting both ephemeral selection presentation and persisted global reading presentation without ever modifying source `.md` files.
+- **Independent Typography Controls & Live Preview**: Added independent controls for body, headings, code blocks, inline code, and blockquotes with an expanded live preview card.
+- **10 Built-in Themes**: Added **Royal Purple** and **Forest Night** alongside all 8 existing themes with WCAG AA/AAA contrast verification and theme descriptions.
+
 ## [0.3.0] - 2026-11-30
 
 ### Complete Feature Restoration, Sidebar Redesign & Markdown Enhancement

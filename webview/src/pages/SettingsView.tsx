@@ -1,18 +1,24 @@
+import { useState } from 'react';
 import type {
   ExtensionSettings,
   BodyFontId,
   HeadingFontId,
   CodeFontId,
   HeadingScale,
+  TextAlign,
 } from '../../../src/shared/ipc';
 import {
   BODY_FONT_OPTIONS,
   HEADING_FONT_OPTIONS,
   CODE_FONT_OPTIONS,
+  FONT_CATEGORIES,
+  BODY_FONT_STACKS,
+  HEADING_FONT_STACKS,
+  CODE_FONT_STACKS,
   getTypographyCssVariables,
 } from '../../../src/shared/ipc';
 import { t } from '../i18n';
-import { THEME_LIST } from '../themes/themes';
+import { THEME_LIST, THEME_DESCRIPTIONS } from '../themes/themes';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
@@ -31,6 +37,31 @@ const SHORTCUTS: ReadonlyArray<{ keys: string; action: string }> = [
 ];
 
 export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps) {
+  const [showFontGallery, setShowFontGallery] = useState(false);
+
+  const resetAllTypography = () =>
+    onUpdate({
+      bodyFont: 'system',
+      headingFont: 'system',
+      codeFont: 'jetbrains-mono',
+      fontSizePx: 15,
+      headingScale: 'normal',
+      lineHeight: 1.7,
+      readingWidthCh: 78,
+      codeFontSizePx: 13,
+      codeLineHeight: 1.45,
+      inlineCodeFontSizePx: 13,
+      blockquoteFontSizePx: 15,
+      blockquoteItalic: false,
+      textAlign: 'left',
+      readingBold: false,
+      readingItalic: false,
+      readingUnderline: false,
+      readingStrikethrough: false,
+      customTextColor: '',
+      customHighlightColor: '',
+    });
+
   return (
     <section className="settings-page" aria-label={t('settings.title')}>
       <header className="workspace-topbar">
@@ -109,6 +140,12 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                         {theme.mode}
                       </span>
                     </div>
+                    <span
+                      className="theme-preview-desc"
+                      style={{ color: tk['--text-secondary'] }}
+                    >
+                      {theme.description ?? THEME_DESCRIPTIONS[theme.id]}
+                    </span>
                   </button>
                 );
               })}
@@ -119,8 +156,8 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                 <span>Font Size ({settings.fontSizePx}px)</span>
                 <input
                   type="range"
-                  min={12}
-                  max={22}
+                  min={10}
+                  max={32}
                   value={settings.fontSizePx}
                   onChange={(e) =>
                     onUpdate({ fontSizePx: Number.parseInt(e.target.value, 10) })
@@ -187,45 +224,100 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
           <section className="settings-section">
             <div className="section-header-row">
               <h2>Typography & Font Family</h2>
-              <button
-                type="button"
-                className="action-btn text-btn"
-                onClick={() =>
-                  onUpdate({
-                    bodyFont: 'system',
-                    headingFont: 'system',
-                    codeFont: 'jetbrains-mono',
-                    fontSizePx: 15,
-                    headingScale: 'normal',
-                    lineHeight: 1.7,
-                    readingWidthCh: 78,
-                    codeFontSizePx: 13,
-                    codeLineHeight: 1.45,
-                  })
-                }
-              >
-                Reset to Defaults
-              </button>
+              <div className="section-header-actions">
+                <button
+                  type="button"
+                  className="action-btn text-btn"
+                  onClick={() => setShowFontGallery((v) => !v)}
+                >
+                  {showFontGallery ? 'Hide Font Previews' : 'Browse Font Library'}
+                </button>
+                <button
+                  type="button"
+                  className="action-btn text-btn"
+                  onClick={resetAllTypography}
+                >
+                  Reset to Defaults
+                </button>
+              </div>
             </div>
             <p className="settings-hint">
-              Independently configure body, heading, and code typography. All options use locally available fonts with safe system fallbacks and zero network calls.
+              Independently configure body, heading, code, inline code, and blockquote typography. All options use locally available fonts with safe system fallbacks and zero network calls. Formatting changes apply to reading presentation only and never modify your Markdown files.
             </p>
+
+            {showFontGallery && (
+              <div className="font-gallery-panel" aria-label="Font Library with Live Previews">
+                {FONT_CATEGORIES.map((category) => {
+                  const items =
+                    category === 'Monospace'
+                      ? CODE_FONT_OPTIONS
+                      : BODY_FONT_OPTIONS.filter((f) => f.category === category);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={category} className="font-gallery-group">
+                      <div className="font-gallery-group-title">{category}</div>
+                      <div className="font-gallery-grid">
+                        {items.map((font) => (
+                          <button
+                            key={font.id}
+                            type="button"
+                            className={`font-gallery-card ${
+                              (category === 'Monospace'
+                                ? settings.codeFont === font.id
+                                : settings.bodyFont === font.id)
+                                ? 'is-active'
+                                : ''
+                            }`}
+                            onClick={() =>
+                              category === 'Monospace'
+                                ? onUpdate({ codeFont: font.id as CodeFontId })
+                                : onUpdate({ bodyFont: font.id as BodyFontId })
+                            }
+                          >
+                            <span className="font-gallery-name">{font.label}</span>
+                            <span
+                              className="font-gallery-sample"
+                              style={{ fontFamily: font.stack }}
+                            >
+                              Aa Bb Cc 123 — Clarity
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="settings-controls-grid">
               {/* Body Font */}
               <label className="settings-field">
                 <span>Body Font</span>
-                <select
-                  className="theme-select"
-                  value={settings.bodyFont}
-                  onChange={(e) => onUpdate({ bodyFont: e.target.value as BodyFontId })}
-                >
-                  {BODY_FONT_OPTIONS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label} ({f.category})
-                    </option>
-                  ))}
-                </select>
+                <div className="font-select-row">
+                  <select
+                    className="theme-select"
+                    value={settings.bodyFont}
+                    onChange={(e) => onUpdate({ bodyFont: e.target.value as BodyFontId })}
+                  >
+                    {(['System Fonts', 'Sans Serif', 'Serif'] as const).map((cat) => (
+                      <optgroup key={cat} label={cat}>
+                        {BODY_FONT_OPTIONS.filter((f) => f.category === cat).map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span
+                    className="font-inline-preview"
+                    style={{ fontFamily: BODY_FONT_STACKS[settings.bodyFont] }}
+                    title="Live body font sample"
+                  >
+                    Aa Bb Cc
+                  </span>
+                </div>
                 <small className="settings-field-hint">
                   {BODY_FONT_OPTIONS.find((f) => f.id === settings.bodyFont)?.description}
                 </small>
@@ -234,17 +326,30 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
               {/* Heading Font */}
               <label className="settings-field">
                 <span>Heading Font</span>
-                <select
-                  className="theme-select"
-                  value={settings.headingFont}
-                  onChange={(e) => onUpdate({ headingFont: e.target.value as HeadingFontId })}
-                >
-                  {HEADING_FONT_OPTIONS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label} ({f.category})
-                    </option>
-                  ))}
-                </select>
+                <div className="font-select-row">
+                  <select
+                    className="theme-select"
+                    value={settings.headingFont}
+                    onChange={(e) => onUpdate({ headingFont: e.target.value as HeadingFontId })}
+                  >
+                    {(['System Fonts', 'Sans Serif', 'Serif'] as const).map((cat) => (
+                      <optgroup key={cat} label={cat}>
+                        {HEADING_FONT_OPTIONS.filter((f) => f.category === cat).map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span
+                    className="font-inline-preview"
+                    style={{ fontFamily: HEADING_FONT_STACKS[settings.headingFont], fontWeight: 700 }}
+                    title="Live heading font sample"
+                  >
+                    Aa Bb Cc
+                  </span>
+                </div>
                 <small className="settings-field-hint">
                   {HEADING_FONT_OPTIONS.find((f) => f.id === settings.headingFont)?.description}
                 </small>
@@ -253,17 +358,28 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
               {/* Code Font */}
               <label className="settings-field">
                 <span>Code Font</span>
-                <select
-                  className="theme-select"
-                  value={settings.codeFont}
-                  onChange={(e) => onUpdate({ codeFont: e.target.value as CodeFontId })}
-                >
-                  {CODE_FONT_OPTIONS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="font-select-row">
+                  <select
+                    className="theme-select"
+                    value={settings.codeFont}
+                    onChange={(e) => onUpdate({ codeFont: e.target.value as CodeFontId })}
+                  >
+                    <optgroup label="Monospace">
+                      {CODE_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  <span
+                    className="font-inline-preview"
+                    style={{ fontFamily: CODE_FONT_STACKS[settings.codeFont] }}
+                    title="Live code font sample"
+                  >
+                    {'fn(x)=>0'}
+                  </span>
+                </div>
                 <small className="settings-field-hint">
                   {CODE_FONT_OPTIONS.find((f) => f.id === settings.codeFont)?.description}
                 </small>
@@ -288,8 +404,8 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                 <span>Body Font Size ({settings.fontSizePx}px)</span>
                 <input
                   type="range"
-                  min={12}
-                  max={22}
+                  min={10}
+                  max={32}
                   value={settings.fontSizePx}
                   onChange={(e) =>
                     onUpdate({ fontSizePx: Number.parseInt(e.target.value, 10) })
@@ -302,8 +418,8 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                 <span>Body Line Height ({settings.lineHeight})</span>
                 <input
                   type="range"
-                  min={1.3}
-                  max={2.1}
+                  min={1.2}
+                  max={2.5}
                   step={0.05}
                   value={settings.lineHeight}
                   onChange={(e) =>
@@ -314,7 +430,7 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
 
               {/* Code Font Size */}
               <label className="settings-field">
-                <span>Code Font Size ({settings.codeFontSizePx}px)</span>
+                <span>Code Block Font Size ({settings.codeFontSizePx}px)</span>
                 <input
                   type="range"
                   min={11}
@@ -340,6 +456,132 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                   }
                 />
               </label>
+
+              {/* Inline Code Font Size */}
+              <label className="settings-field">
+                <span>Inline Code Font Size ({settings.inlineCodeFontSizePx}px)</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={24}
+                  value={settings.inlineCodeFontSizePx}
+                  onChange={(e) =>
+                    onUpdate({ inlineCodeFontSizePx: Number.parseInt(e.target.value, 10) })
+                  }
+                />
+              </label>
+
+              {/* Blockquote Font Size */}
+              <label className="settings-field">
+                <span>Blockquote Font Size ({settings.blockquoteFontSizePx}px)</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={26}
+                  value={settings.blockquoteFontSizePx}
+                  onChange={(e) =>
+                    onUpdate({ blockquoteFontSizePx: Number.parseInt(e.target.value, 10) })
+                  }
+                />
+              </label>
+
+              {/* Text Alignment */}
+              <label className="settings-field">
+                <span>Text Alignment</span>
+                <select
+                  className="theme-select"
+                  value={settings.textAlign}
+                  onChange={(e) => onUpdate({ textAlign: e.target.value as TextAlign })}
+                >
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                  <option value="justify">Justify</option>
+                </select>
+              </label>
+
+              {/* Blockquote Style */}
+              <label className="settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.blockquoteItalic}
+                  onChange={(e) => onUpdate({ blockquoteItalic: e.target.checked })}
+                />
+                <span>Italicize Blockquotes</span>
+              </label>
+            </div>
+
+            {/* Word-Inspired Global Presentation Formatting */}
+            <div className="settings-formatting-strip" role="group" aria-label="Global reading presentation formatting">
+              <span className="settings-formatting-label">Reading Presentation:</span>
+              <button
+                type="button"
+                className={`fmt-btn ${settings.readingBold ? 'is-active' : ''}`}
+                onClick={() => onUpdate({ readingBold: !settings.readingBold })}
+                title="Bold reading text"
+              >
+                <strong>B</strong>
+              </button>
+              <button
+                type="button"
+                className={`fmt-btn ${settings.readingItalic ? 'is-active' : ''}`}
+                onClick={() => onUpdate({ readingItalic: !settings.readingItalic })}
+                title="Italic reading text"
+              >
+                <em>I</em>
+              </button>
+              <button
+                type="button"
+                className={`fmt-btn ${settings.readingUnderline ? 'is-active' : ''}`}
+                onClick={() => onUpdate({ readingUnderline: !settings.readingUnderline })}
+                title="Underline reading text"
+              >
+                <u>U</u>
+              </button>
+              <button
+                type="button"
+                className={`fmt-btn ${settings.readingStrikethrough ? 'is-active' : ''}`}
+                onClick={() => onUpdate({ readingStrikethrough: !settings.readingStrikethrough })}
+                title="Strikethrough reading text"
+              >
+                <s>S</s>
+              </button>
+              <label className="fmt-color-label" title="Custom Text Color">
+                <span>Color</span>
+                <input
+                  type="color"
+                  value={settings.customTextColor || '#ededef'}
+                  onChange={(e) => onUpdate({ customTextColor: e.target.value })}
+                />
+                {settings.customTextColor && (
+                  <button
+                    type="button"
+                    className="fmt-clear-btn"
+                    onClick={() => onUpdate({ customTextColor: '' })}
+                    title="Reset text color"
+                  >
+                    ✕
+                  </button>
+                )}
+              </label>
+              <label className="fmt-color-label" title="Custom Highlight Color">
+                <span>Highlight</span>
+                <input
+                  type="color"
+                  value={settings.customHighlightColor || '#fde047'}
+                  onChange={(e) => onUpdate({ customHighlightColor: e.target.value })}
+                />
+                {settings.customHighlightColor && (
+                  <button
+                    type="button"
+                    className="fmt-clear-btn"
+                    onClick={() => onUpdate({ customHighlightColor: '' })}
+                    title="Clear highlight"
+                  >
+                    ✕
+                  </button>
+                )}
+              </label>
             </div>
 
             {/* Live Typography Preview Card */}
@@ -358,7 +600,8 @@ export function SettingsView({ settings, onUpdate, onClose }: SettingsViewProps)
                 <h2>Core Module Specifications</h2>
                 <p>
                   AgentStack provides full typographic customization with local fallback font stacks.
-                  This is regular paragraph text with <strong>bold emphasis</strong>, <em>italic nuances</em>, and{' '}
+                  This is regular paragraph text with <strong>bold emphasis</strong>, <em>italic nuances</em>,{' '}
+                  <u>underlined phrases</u>, <s>strikethrough notes</s>, and{' '}
                   <code>inline code tokens</code> for configuration.
                 </p>
                 <ul>

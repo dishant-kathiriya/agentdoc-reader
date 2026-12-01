@@ -4,10 +4,12 @@ import {
   HeadingFontIdSchema,
   CodeFontIdSchema,
   HeadingScaleSchema,
+  TextAlignSchema,
   type BodyFontId,
   type HeadingFontId,
   type CodeFontId,
   type HeadingScale,
+  type TextAlign,
 } from './typography';
 
 export * from './typography';
@@ -21,6 +23,8 @@ export const THEME_IDS = [
   'lavender-light',
   'warm-reading',
   'pure-white',
+  'royal-purple',
+  'forest-night',
 ] as const;
 
 export const ThemeIdSchema = z.enum(THEME_IDS);
@@ -37,9 +41,9 @@ export const ExtensionSettingsSchema = z.object({
   theme: ThemeIdSchema,
   confirmExternalLinks: z.boolean(),
   autoOpenReadme: z.boolean().default(true),
-  fontSizePx: z.number().int().min(12).max(22).default(15),
+  fontSizePx: z.number().int().min(10).max(32).default(15),
   readingWidthCh: z.number().int().min(55).max(100).default(78),
-  lineHeight: z.number().min(1.3).max(2.1).default(1.7),
+  lineHeight: z.number().min(1.2).max(2.5).default(1.7),
   density: z.enum(['compact', 'comfortable']).default('comfortable'),
   showToc: z.boolean().default(true),
   enableMermaid: z.boolean().default(true),
@@ -54,6 +58,16 @@ export const ExtensionSettingsSchema = z.object({
   headingScale: HeadingScaleSchema.default('normal'),
   codeFontSizePx: z.number().int().min(11).max(20).default(13),
   codeLineHeight: z.number().min(1.2).max(2.0).default(1.45),
+  inlineCodeFontSizePx: z.number().int().min(10).max(24).default(13),
+  blockquoteFontSizePx: z.number().int().min(10).max(26).default(15),
+  blockquoteItalic: z.boolean().default(false),
+  textAlign: TextAlignSchema.default('left'),
+  readingBold: z.boolean().default(false),
+  readingItalic: z.boolean().default(false),
+  readingUnderline: z.boolean().default(false),
+  readingStrikethrough: z.boolean().default(false),
+  customTextColor: z.string().regex(/^(?:|#[0-9a-fA-F]{6})$/).default(''),
+  customHighlightColor: z.string().regex(/^(?:|#[0-9a-fA-F]{6})$/).default(''),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
 
@@ -78,6 +92,16 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   headingScale: 'normal',
   codeFontSizePx: 13,
   codeLineHeight: 1.45,
+  inlineCodeFontSizePx: 13,
+  blockquoteFontSizePx: 15,
+  blockquoteItalic: false,
+  textAlign: 'left',
+  readingBold: false,
+  readingItalic: false,
+  readingUnderline: false,
+  readingStrikethrough: false,
+  customTextColor: '',
+  customHighlightColor: '',
 };
 
 export const WebviewToHostMessageSchema = z.discriminatedUnion('type', [

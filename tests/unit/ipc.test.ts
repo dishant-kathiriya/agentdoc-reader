@@ -9,8 +9,8 @@ import {
 } from '../../src/shared/ipc';
 
 describe('IPC schemas and theme constraints', () => {
-  it('defines exactly 8 built-in themes', () => {
-    expect(THEME_IDS).toHaveLength(8);
+  it('defines exactly 10 built-in themes', () => {
+    expect(THEME_IDS).toHaveLength(10);
   });
 
   it('accepts valid app:ready message from webview', () => {

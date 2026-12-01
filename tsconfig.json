@@ -24,6 +24,9 @@
     "tests/unit/qaPhase1Phase2.test.ts",
     "tests/unit/qaPhase3.test.ts",
     "tests/unit/phase4Diagrams.test.ts",
-    "tests/unit/phase6UIAudit.test.ts"
+    "tests/unit/phase6UIAudit.test.ts",
+    "tests/unit/phase7QA.test.ts",
+    "tests/unit/v040Release.test.ts",
+    "tests/unit/mermaidRegression.test.ts"
   ]
 }

@@ -2,7 +2,7 @@
   "name": "agentdoc-reader",
   "displayName": "AgentStack Reader",
   "description": "Explore, read, and organize AI agent instructions and developer documentation directly in your editor.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "dishant-kathiriya",
   "license": "MIT",
   "repository": {
@@ -112,7 +112,9 @@
             "midnight",
             "lavender-light",
             "warm-reading",
-            "pure-white"
+            "pure-white",
+            "royal-purple",
+            "forest-night"
           ],
           "description": "Extension-scoped reading theme (never modifies the host editor theme)."
         },

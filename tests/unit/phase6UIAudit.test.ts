@@ -4,8 +4,8 @@ import { THEMES, THEME_LIST, REQUIRED_THEME_TOKEN_KEYS } from '../../webview/src
 
 describe('Phase 6: UI/UX Audit and Professional Interface Refinement', () => {
   describe('1. Theme Contrast & Token Completeness', () => {
-    it('defines exactly 8 themes with full token coverage and no missing keys', () => {
-      expect(THEME_LIST).toHaveLength(8);
+    it('defines exactly 10 themes with full token coverage and no missing keys', () => {
+      expect(THEME_LIST).toHaveLength(10);
       for (const theme of THEME_LIST) {
         expect(THEME_IDS).toContain(theme.id);
         for (const token of REQUIRED_THEME_TOKEN_KEYS) {

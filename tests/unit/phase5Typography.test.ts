@@ -21,7 +21,7 @@ import {
 
 describe('Phase 5: Advanced Font Family & Typography Customization', () => {
   describe('1. Font Library & Schemas', () => {
-    it('defines all 10 required body fonts with safe local fallback stacks', () => {
+    it('defines all 16 body fonts with safe local fallback stacks', () => {
       expect(BODY_FONT_IDS).toEqual([
         'system',
         'inter',
@@ -31,10 +31,16 @@ describe('Phase 5: Advanced Font Family & Typography Customization', () => {
         'open-sans',
         'lato',
         'source-sans-3',
+        'verdana',
+        'tahoma',
+        'trebuchet-ms',
         'georgia',
         'merriweather',
+        'cambria',
+        'palatino',
+        'garamond',
       ]);
-      expect(BODY_FONT_OPTIONS).toHaveLength(10);
+      expect(BODY_FONT_OPTIONS).toHaveLength(16);
 
       // Verify every body font stack contains a standard generic fallback
       for (const id of BODY_FONT_IDS) {
@@ -44,18 +50,9 @@ describe('Phase 5: Advanced Font Family & Typography Customization', () => {
       }
     });
 
-    it('defines all 8 required heading fonts with safe fallback stacks', () => {
-      expect(HEADING_FONT_IDS).toEqual([
-        'system',
-        'inter',
-        'segoe-ui',
-        'roboto',
-        'lato',
-        'georgia',
-        'merriweather',
-        'source-sans-3',
-      ]);
-      expect(HEADING_FONT_OPTIONS).toHaveLength(8);
+    it('defines all 16 heading fonts with safe fallback stacks', () => {
+      expect(HEADING_FONT_IDS).toEqual([...BODY_FONT_IDS]);
+      expect(HEADING_FONT_OPTIONS).toHaveLength(16);
 
       for (const id of HEADING_FONT_IDS) {
         const stack = HEADING_FONT_STACKS[id];
@@ -141,17 +138,17 @@ describe('Phase 5: Advanced Font Family & Typography Customization', () => {
     it('enforces bounds on font size, code font size, and line height', () => {
       const base = { theme: 'graphite-dark' as const, confirmExternalLinks: true };
 
-      // Body font size: 12-22
-      expect(() => ExtensionSettingsSchema.parse({ ...base, fontSizePx: 11 })).toThrow();
-      expect(() => ExtensionSettingsSchema.parse({ ...base, fontSizePx: 23 })).toThrow();
+      // Body font size: 10-32
+      expect(() => ExtensionSettingsSchema.parse({ ...base, fontSizePx: 9 })).toThrow();
+      expect(() => ExtensionSettingsSchema.parse({ ...base, fontSizePx: 33 })).toThrow();
 
       // Code font size: 11-20
       expect(() => ExtensionSettingsSchema.parse({ ...base, codeFontSizePx: 10 })).toThrow();
       expect(() => ExtensionSettingsSchema.parse({ ...base, codeFontSizePx: 21 })).toThrow();
 
-      // Line height: 1.3-2.1
-      expect(() => ExtensionSettingsSchema.parse({ ...base, lineHeight: 1.2 })).toThrow();
-      expect(() => ExtensionSettingsSchema.parse({ ...base, lineHeight: 2.2 })).toThrow();
+      // Line height: 1.2-2.5
+      expect(() => ExtensionSettingsSchema.parse({ ...base, lineHeight: 1.1 })).toThrow();
+      expect(() => ExtensionSettingsSchema.parse({ ...base, lineHeight: 2.6 })).toThrow();
 
       // Code line height: 1.2-2.0
       expect(() => ExtensionSettingsSchema.parse({ ...base, codeLineHeight: 1.1 })).toThrow();

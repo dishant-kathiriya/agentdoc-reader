@@ -5,7 +5,12 @@ import { t } from '../i18n';
 import { renderMermaidBlocks } from '../services/mermaidRenderer';
 import { THEME_LIST } from '../themes/themes';
 import { MermaidDiagramModal } from './MermaidDiagramModal';
-import { BODY_FONT_STACKS, type BodyFontId } from '../../../src/shared/ipc';
+import {
+  BODY_FONT_OPTIONS,
+  BODY_FONT_STACKS,
+  type BodyFontId,
+  type TextAlign,
+} from '../../../src/shared/ipc';
 
 const SOURCE_CHUNK = 150;
 
@@ -55,8 +60,8 @@ function ReadingControls({
             <span className="rc-label">{t('workspace.fontSize')}</span>
             <input
               type="range"
-              min={12}
-              max={22}
+              min={10}
+              max={32}
               step={1}
               value={fontSizePx}
               onChange={(e) => onUpdate({ fontSizePx: Number(e.target.value) })}
@@ -115,6 +120,13 @@ interface DocumentWorkspaceProps {
   fontSizePx: number;
   readingWidthCh: number;
   lineHeight: number;
+  textAlign?: TextAlign;
+  readingBold?: boolean;
+  readingItalic?: boolean;
+  readingUnderline?: boolean;
+  readingStrikethrough?: boolean;
+  customTextColor?: string;
+  customHighlightColor?: string;
   onSelectTheme: (themeId: ThemeId) => void;
   onUpdateSettings: (patch: Partial<ExtensionSettings>) => void;
   hasFiles: boolean;
@@ -150,6 +162,13 @@ export function DocumentWorkspace({
   fontSizePx,
   readingWidthCh,
   lineHeight,
+  textAlign = 'left',
+  readingBold = false,
+  readingItalic = false,
+  readingUnderline = false,
+  readingStrikethrough = false,
+  customTextColor = '',
+  customHighlightColor = '',
   onSelectTheme,
   onUpdateSettings,
   hasFiles,
@@ -185,6 +204,9 @@ export function DocumentWorkspace({
   const [isCompactTocOpen, setIsCompactTocOpen] = useState(false);
   // Overflow menu state (•••)
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  // Microsoft Word-inspired Formatting Toolbar state
+  const [isFormattingBarOpen, setIsFormattingBarOpen] = useState(false);
+  const [selectionResetNonce, setSelectionResetNonce] = useState(0);
 
   // Windowed source mode state
   const [sourceStart, setSourceStart] = useState(0);
@@ -202,9 +224,75 @@ export function DocumentWorkspace({
       return '';
     }
     return DOMPurify.sanitize(doc.html, {
-      ADD_ATTR: ['data-mermaid-source', 'data-language', 'loading'],
+      ADD_ATTR: ['data-mermaid-b64', 'data-mermaid-source', 'data-language', 'data-diagram-type', 'loading'],
     });
-  }, [doc]);
+  }, [doc, selectionResetNonce]);
+
+  const applySelectionOrGlobalFormat = useCallback(
+    (
+      stylePatch: Partial<CSSStyleDeclaration>,
+      globalPatch: Partial<ExtensionSettings>
+    ) => {
+      const root = articleRef.current;
+      const sel = window.getSelection();
+      if (
+        root &&
+        sel &&
+        sel.rangeCount > 0 &&
+        !sel.isCollapsed &&
+        root.contains(sel.anchorNode) &&
+        root.contains(sel.focusNode)
+      ) {
+        const range = sel.getRangeAt(0);
+        const span = window.document.createElement('span');
+        span.className = 'reader-presentation-span';
+        Object.assign(span.style, stylePatch);
+        try {
+          range.surroundContents(span);
+          sel.removeAllRanges();
+          return;
+        } catch {
+          // Multi-node selection: extract and wrap safely inside ephemeral reader DOM
+          try {
+            const frag = range.extractContents();
+            span.appendChild(frag);
+            range.insertNode(span);
+            sel.removeAllRanges();
+            return;
+          } catch {
+            // Fall back to global presentation formatting
+          }
+        }
+      }
+      onUpdateSettings(globalPatch);
+    },
+    [onUpdateSettings]
+  );
+
+  const handleResetFormatting = useCallback(() => {
+    setSelectionResetNonce((n) => n + 1);
+    onUpdateSettings({
+      bodyFont: 'system',
+      headingFont: 'system',
+      codeFont: 'jetbrains-mono',
+      fontSizePx: 15,
+      headingScale: 'normal',
+      lineHeight: 1.7,
+      readingWidthCh: 78,
+      codeFontSizePx: 13,
+      codeLineHeight: 1.45,
+      inlineCodeFontSizePx: 13,
+      blockquoteFontSizePx: 15,
+      blockquoteItalic: false,
+      textAlign: 'left',
+      readingBold: false,
+      readingItalic: false,
+      readingUnderline: false,
+      readingStrikethrough: false,
+      customTextColor: '',
+      customHighlightColor: '',
+    });
+  }, [onUpdateSettings]);
 
   // Close popovers on click outside
   useEffect(() => {
@@ -429,7 +517,10 @@ export function DocumentWorkspace({
   // Mermaid blocks
   useEffect(() => {
     const root = articleRef.current;
-    if (!root || mode !== 'preview' || !doc?.hasMermaid || !enableMermaid) {
+    if (!root || mode !== 'preview' || !enableMermaid) {
+      return;
+    }
+    if (!doc?.hasMermaid && !root.querySelector('.mermaid-block')) {
       return;
     }
     const controller = new AbortController();
@@ -643,6 +734,18 @@ export function DocumentWorkspace({
             onUpdate={onUpdateSettings}
           />
 
+          {/* Formatting Toolbar Toggle */}
+          {mode === 'preview' && (
+            <button
+              type="button"
+              className={`action-btn ${isFormattingBarOpen ? 'is-active' : ''}`}
+              onClick={() => setIsFormattingBarOpen((v) => !v)}
+              title="Toggle Reading Formatting Toolbar (Presentation Only)"
+            >
+              ¶ Format
+            </button>
+          )}
+
           {/* Theme Selector */}
           <select
             className="theme-select"
@@ -772,6 +875,196 @@ export function DocumentWorkspace({
       <div className="reading-progress-track" aria-hidden="true">
         <div className="reading-progress-bar" style={{ width: `${scrollProgress}%` }} />
       </div>
+
+      {mode === 'preview' && isFormattingBarOpen && (
+        <div
+          className="formatting-toolbar"
+          role="toolbar"
+          aria-label="Reading presentation formatting toolbar"
+        >
+          <div className="fmt-group">
+            <select
+              className="fmt-select"
+              aria-label="Reading font family"
+              value={bodyFont ?? 'system'}
+              onChange={(e) =>
+                onUpdateSettings({ bodyFont: e.target.value as BodyFontId })
+              }
+            >
+              {(['System Fonts', 'Sans Serif', 'Serif'] as const).map((cat) => (
+                <optgroup key={cat} label={cat}>
+                  {BODY_FONT_OPTIONS.filter((f) => f.category === cat).map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <select
+              className="fmt-select fmt-size-select"
+              aria-label="Font size"
+              value={fontSizePx}
+              onChange={(e) =>
+                onUpdateSettings({ fontSizePx: Number.parseInt(e.target.value, 10) })
+              }
+            >
+              {[10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32].map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz}px
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="fmt-divider" aria-hidden="true" />
+
+          <div className="fmt-group">
+            <button
+              type="button"
+              className={`fmt-btn ${readingBold ? 'is-active' : ''}`}
+              aria-label="Bold"
+              title="Bold (selection or global reading)"
+              onClick={() =>
+                applySelectionOrGlobalFormat(
+                  { fontWeight: '700' },
+                  { readingBold: !readingBold }
+                )
+              }
+            >
+              <strong>B</strong>
+            </button>
+            <button
+              type="button"
+              className={`fmt-btn ${readingItalic ? 'is-active' : ''}`}
+              aria-label="Italic"
+              title="Italic (selection or global reading)"
+              onClick={() =>
+                applySelectionOrGlobalFormat(
+                  { fontStyle: 'italic' },
+                  { readingItalic: !readingItalic }
+                )
+              }
+            >
+              <em>I</em>
+            </button>
+            <button
+              type="button"
+              className={`fmt-btn ${readingUnderline ? 'is-active' : ''}`}
+              aria-label="Underline"
+              title="Underline (selection or global reading)"
+              onClick={() =>
+                applySelectionOrGlobalFormat(
+                  { textDecoration: 'underline' },
+                  { readingUnderline: !readingUnderline }
+                )
+              }
+            >
+              <u>U</u>
+            </button>
+            <button
+              type="button"
+              className={`fmt-btn ${readingStrikethrough ? 'is-active' : ''}`}
+              aria-label="Strikethrough"
+              title="Strikethrough (selection or global reading)"
+              onClick={() =>
+                applySelectionOrGlobalFormat(
+                  { textDecoration: 'line-through' },
+                  { readingStrikethrough: !readingStrikethrough }
+                )
+              }
+            >
+              <s>S</s>
+            </button>
+          </div>
+
+          <div className="fmt-divider" aria-hidden="true" />
+
+          <div className="fmt-group" role="group" aria-label="Text alignment">
+            {(
+              [
+                { id: 'left', label: 'Align Left', text: '⫷' },
+                { id: 'center', label: 'Align Center', text: '≡' },
+                { id: 'right', label: 'Align Right', text: '⫸' },
+                { id: 'justify', label: 'Justify', text: '≣' },
+              ] as const
+            ).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`fmt-btn ${textAlign === a.id ? 'is-active' : ''}`}
+                aria-label={a.label}
+                title={a.label}
+                onClick={() => onUpdateSettings({ textAlign: a.id })}
+              >
+                {a.text}
+              </button>
+            ))}
+          </div>
+
+          <div className="fmt-divider" aria-hidden="true" />
+
+          <div className="fmt-group">
+            <label className="fmt-color-label" title="Text color (selection or global)">
+              <span>A</span>
+              <input
+                type="color"
+                aria-label="Text color"
+                value={customTextColor || '#ededef'}
+                onChange={(e) =>
+                  applySelectionOrGlobalFormat(
+                    { color: e.target.value },
+                    { customTextColor: e.target.value }
+                  )
+                }
+              />
+            </label>
+            <label className="fmt-color-label" title="Highlight color (selection or global)">
+              <span>🖍</span>
+              <input
+                type="color"
+                aria-label="Highlight color"
+                value={customHighlightColor || '#fde047'}
+                onChange={(e) =>
+                  applySelectionOrGlobalFormat(
+                    { backgroundColor: e.target.value, color: '#111214', padding: '0 2px', borderRadius: '2px' },
+                    { customHighlightColor: e.target.value }
+                  )
+                }
+              />
+            </label>
+            <select
+              className="fmt-select"
+              aria-label="Line spacing"
+              value={lineHeight}
+              onChange={(e) =>
+                onUpdateSettings({ lineHeight: Number.parseFloat(e.target.value) })
+              }
+            >
+              <option value={1.2}>1.2× Tight</option>
+              <option value={1.5}>1.5× Normal</option>
+              <option value={1.7}>1.7× Balanced</option>
+              <option value={2.0}>2.0× Relaxed</option>
+              <option value={2.4}>2.4× Double</option>
+            </select>
+          </div>
+
+          <div className="fmt-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="fmt-btn fmt-reset-btn"
+            onClick={handleResetFormatting}
+            title="Reset all reading presentation formatting"
+          >
+            Reset
+          </button>
+
+          <span className="fmt-scope-badge" title="Changes apply only to reading presentation; original Markdown files are never modified.">
+            Presentation Only · Source Unchanged
+          </span>
+        </div>
+      )}
 
       {isFindOpen && (
         <div className="in-doc-find-bar" role="search">

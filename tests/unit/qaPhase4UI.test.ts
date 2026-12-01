@@ -223,9 +223,9 @@ describe('Phase 4: UI/UX Refinement Unit Tests', () => {
     });
   });
 
-  describe('Theme Verification (All 8 Themes)', () => {
-    it('verifies all 8 themes are defined with 40 required semantic tokens', () => {
-      expect(THEME_IDS).toHaveLength(8);
+  describe('Theme Verification (All 10 Themes)', () => {
+    it('verifies all 10 themes are defined with 40 required semantic tokens', () => {
+      expect(THEME_IDS).toHaveLength(10);
 
       for (const themeId of THEME_IDS) {
         const theme = THEMES[themeId];

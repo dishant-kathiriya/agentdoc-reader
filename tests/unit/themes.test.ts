@@ -9,9 +9,9 @@ import {
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
-describe('8-theme system and Mermaid theme mapping', () => {
-  it('defines exactly 8 built-in themes matching THEME_IDS', () => {
-    expect(THEME_LIST).toHaveLength(8);
+describe('10-theme system and Mermaid theme mapping', () => {
+  it('defines exactly 10 built-in themes matching THEME_IDS', () => {
+    expect(THEME_LIST).toHaveLength(10);
     expect(Object.keys(THEMES).sort()).toEqual([...THEME_IDS].sort());
   });
 

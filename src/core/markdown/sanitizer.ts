@@ -42,7 +42,7 @@ export function sanitizeMarkdownHtml(dirtyHtml: string): string {
       h6: ['id'],
       th: ['align'],
       td: ['align'],
-      div: ['class', 'data-mermaid-source', 'data-language', 'data-diagram-type'],
+      div: ['class', 'data-mermaid-b64', 'data-mermaid-source', 'data-language', 'data-diagram-type'],
       pre: ['class'],
       code: ['class'],
       span: ['class'],
